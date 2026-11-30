@@ -131,3 +131,10 @@ export function parseJadwalPendaftaran(rawIsi: any): JadwalPendaftaranIsi {
         items: items
     };
 }
+
+export {
+    DEFAULT_REKENING_PPDB,
+    parseRekeningPpdb,
+    type RekeningPpdbItem,
+    type RekeningPpdbContent,
+} from "@/lib/utils/rekening-ppdb";
