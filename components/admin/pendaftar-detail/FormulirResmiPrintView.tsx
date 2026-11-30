@@ -15,8 +15,8 @@ export interface FormulirResmiPrintViewProps {
 
 function hasValue(value: string | number | null | undefined): value is string | number {
   if (value === null || value === undefined) return false;
-  if (typeof value === "string") return value.trim().length > 0;
-  return true;
+  if (typeof value === "number") return !Number.isNaN(value);
+  return value.trim().length > 0;
 }
 
 export default function FormulirResmiPrintView({
@@ -123,14 +123,18 @@ export default function FormulirResmiPrintView({
                 <td className="align-top py-0.5">7.</td>
                 <td className="align-top py-0.5">Anak ke</td>
                 <td className="align-top py-0.5">:</td>
-                <td className="align-top py-0.5">{pendaftar.anak_ke ?? "-"}</td>
+                <td className="align-top py-0.5">
+                  {hasValue(pendaftar.anak_ke) ? pendaftar.anak_ke : "-"}
+                </td>
               </tr>
               <tr>
                 <td className="align-top py-0.5">8.</td>
                 <td className="align-top py-0.5">Jumlah Saudara Kandung</td>
                 <td className="align-top py-0.5">:</td>
                 <td className="align-top py-0.5">
-                  {pendaftar.jumlah_saudara_kandung ?? "-"}
+                  {hasValue(pendaftar.jumlah_saudara_kandung)
+                    ? pendaftar.jumlah_saudara_kandung
+                    : "-"}
                 </td>
               </tr>
               <tr>

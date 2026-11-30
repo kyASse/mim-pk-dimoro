@@ -48,6 +48,25 @@ describe("FormulirResmiPrintView", () => {
     const signatureBlock = container.querySelector("[data-print-section='signature']");
     expect(signatureBlock).toHaveClass("break-inside-avoid");
   });
+
+  it("renders '-' instead of blank when anak_ke or jumlah_saudara_kandung are empty strings, while preserving 0", () => {
+    render(
+      <FormulirResmiPrintView
+        pendaftar={{
+          ...samplePendaftar,
+          anak_ke: 0,
+          jumlah_saudara_kandung: "",
+        }}
+        referenceDate={new Date("2026-11-30T00:00:00Z")}
+      />
+    );
+
+    const anakKeRow = screen.getByText("Anak ke").closest("tr");
+    expect(anakKeRow).toHaveTextContent("0");
+
+    const saudaraRow = screen.getByText("Jumlah Saudara Kandung").closest("tr");
+    expect(saudaraRow).toHaveTextContent(":-");
+  });
 });
 
 describe("PrintFormulirToolbar", () => {

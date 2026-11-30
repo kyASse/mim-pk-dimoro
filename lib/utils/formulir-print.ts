@@ -94,14 +94,14 @@ export function parseJenisKebutuhanKhusus(input?: string | string[] | null): str
       const parsed: unknown = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
         return parsed
-          .map((item) => (typeof item === "string" ? item.trim() : String(item).trim()))
+          .map((item) => (typeof item === "string" ? item.trim() : ""))
           .filter((item) => item.length > 0);
       }
       if (typeof parsed === "string") {
         const clean = parsed.trim();
         return clean ? [clean] : [];
       }
-      return [trimmed];
+      return [];
     } catch {
       return [trimmed];
     }

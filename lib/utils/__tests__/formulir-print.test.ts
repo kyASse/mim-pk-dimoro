@@ -22,8 +22,11 @@ describe("formulir-print utilities", () => {
   it("parses jenis_kebutuhan_khusus safely from array, JSON string, plain string, or empty", () => {
     expect(parseJenisKebutuhanKhusus(["Autis", "  ", "Tuna Rungu"])).toEqual(["Autis", "Tuna Rungu"]);
     expect(parseJenisKebutuhanKhusus('["Disleksia","ADHD"]')).toEqual(["Disleksia", "ADHD"]);
+    expect(parseJenisKebutuhanKhusus('["Disleksia", null, 123, ""]')).toEqual(["Disleksia"]);
     expect(parseJenisKebutuhanKhusus("Kesulitan Belajar")).toEqual(["Kesulitan Belajar"]);
     expect(parseJenisKebutuhanKhusus("{broken-json")).toEqual(["{broken-json"]);
+    expect(parseJenisKebutuhanKhusus("null")).toEqual([]);
+    expect(parseJenisKebutuhanKhusus("{}")).toEqual([]);
     expect(parseJenisKebutuhanKhusus("   ")).toEqual([]);
     expect(parseJenisKebutuhanKhusus(null)).toEqual([]);
   });

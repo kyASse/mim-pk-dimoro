@@ -22,8 +22,10 @@ export default function CetakFormulirButton({
   const handleOpenPrint = () => {
     if (!pendaftar.id) return;
     const targetUrl = `/admin/pendaftar/detail/${pendaftar.id}/cetak`;
-    const popup = window.open(targetUrl, "_blank", "noopener,noreferrer");
-    if (!popup) {
+    const popup = window.open(targetUrl, "_blank");
+    if (popup) {
+      popup.opener = null;
+    } else {
       router.push(targetUrl);
     }
   };

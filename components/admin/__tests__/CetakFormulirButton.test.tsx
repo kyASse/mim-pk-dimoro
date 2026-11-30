@@ -15,8 +15,9 @@ describe("CetakFormulirButton", () => {
     vi.clearAllMocks();
   });
 
-  it("opens dedicated print route in a new tab and does not render embedded print DOM in sidebar", () => {
-    const openSpy = vi.spyOn(window, "open").mockReturnValue({} as Window);
+  it("opens dedicated print route in a new tab without noopener windowFeatures and severs opener", () => {
+    const mockPopup = { opener: window } as unknown as Window;
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(mockPopup);
     const { container } = render(
       <CetakFormulirButton pendaftar={{ id: "p-123", nama_lengkap: "Fatih" }} />
     );
@@ -29,9 +30,9 @@ describe("CetakFormulirButton", () => {
 
     expect(openSpy).toHaveBeenCalledWith(
       "/admin/pendaftar/detail/p-123/cetak",
-      "_blank",
-      "noopener,noreferrer"
+      "_blank"
     );
+    expect(mockPopup.opener).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
     openSpy.mockRestore();
   });

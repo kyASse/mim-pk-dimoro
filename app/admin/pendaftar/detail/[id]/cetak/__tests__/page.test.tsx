@@ -1,13 +1,12 @@
-import React from "react";
 import "@testing-library/jest-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-const mockRedirect = vi.fn(() => {
+const mockRedirect = vi.fn((_url: string) => {
   throw new Error("NEXT_REDIRECT");
 });
 vi.mock("next/navigation", () => ({
-  redirect: (...args: unknown[]) => mockRedirect(...args),
+  redirect: (url: string) => mockRedirect(url),
 }));
 
 const mockRequireAdminSession = vi.fn();
