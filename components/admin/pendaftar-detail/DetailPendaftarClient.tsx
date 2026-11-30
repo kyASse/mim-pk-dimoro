@@ -9,15 +9,20 @@ import PendaftarDossierCanvas from "./PendaftarDossierCanvas";
 import PendaftarInspectorSidebar from "./PendaftarInspectorSidebar";
 import PendaftarMobileActionBar from "./PendaftarMobileActionBar";
 import PendaftarWhatsAppModal from "@/components/admin/PendaftarWhatsAppModal";
+import type { BiayaSummary, RekeningPpdbContent } from "@/lib/utils/rekening-ppdb";
 
 interface DetailPendaftarClientProps {
   pendaftar: any;
   regId: string;
+  rekeningPpdb?: RekeningPpdbContent;
+  biayaSummary?: BiayaSummary | null;
 }
 
 export default function DetailPendaftarClient({
   pendaftar,
   regId,
+  rekeningPpdb,
+  biayaSummary,
 }: DetailPendaftarClientProps) {
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
 
@@ -66,7 +71,9 @@ export default function DetailPendaftarClient({
       <PendaftarWhatsAppModal
         open={isWhatsAppOpen}
         onOpenChange={setIsWhatsAppOpen}
-        recipients={[pendaftar]}
+        recipients={[{ ...pendaftar, regId }]}
+        rekeningPpdb={rekeningPpdb}
+        biayaSummary={biayaSummary}
       />
     </div>
   );
