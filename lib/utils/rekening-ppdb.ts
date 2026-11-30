@@ -63,14 +63,23 @@ export const rekeningPpdbItemSchema = z.object({
   nama_bank: z.string().trim().min(1, "Nama bank wajib diisi."),
   nomor_rekening: z.string().trim().min(1, "Nomor rekening wajib diisi."),
   atas_nama: z.string().trim().min(1, "Nama pemilik rekening wajib diisi."),
-  keterangan: z.string().optional(),
+  keterangan: z
+    .string()
+    .nullish()
+    .transform((v) => (v === null || v === undefined ? undefined : v)),
   is_active: z.boolean(),
 });
 
 export const rekeningPpdbContentSchema = z.object({
   accounts: z.array(rekeningPpdbItemSchema),
-  catatan_pembayaran: z.string().default(""),
-  wa_konfirmasi: z.string().default(""),
+  catatan_pembayaran: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? ""),
+  wa_konfirmasi: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? ""),
 });
 
 function unwrapJsonValue(value: unknown, depth = 0): unknown {
@@ -139,6 +148,23 @@ export function resolveNominalByGender(
   return null;
 }
 
+/**
+ * Returns true if nominal override is non-empty and cannot be parsed as a valid non-negative integer.
+ */
+export function isNominalOverrideInvalid(
+  nominalOverride?: string | number | null
+): boolean {
+  if (nominalOverride === null || nominalOverride === undefined) return false;
+  if (typeof nominalOverride === "number") {
+    return Number.isNaN(nominalOverride) || nominalOverride < 0;
+  }
+  const trimmed = nominalOverride.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("-")) return true;
+  const withoutDecimal = trimmed.replace(/,\d{1,2}$/, "");
+  return !/\d/.test(withoutDecimal);
+}
+
 function resolveEffectiveNominal(
   recipient: WhatsAppMessageRecipient,
   biayaSummary?: BiayaSummary | null,
@@ -149,9 +175,12 @@ function resolveEffectiveNominal(
 
   if (nominalOverride !== null && nominalOverride !== undefined) {
     const rawStr = String(nominalOverride).trim();
-    if (rawStr.length > 0 && /[0-9]/.test(rawStr)) {
-      const parsed = parseRupiah(rawStr);
-      return parsed > 0 ? parsed : null;
+    if (rawStr.length > 0) {
+      if (isNominalOverrideInvalid(rawStr)) {
+        return null;
+      }
+      const integerPart = rawStr.replace(/,\d{1,2}$/, "");
+      return parseRupiah(integerPart);
     }
   }
 
@@ -178,15 +207,13 @@ function buildPaymentDetailsLines(
         `• ${acc.nama_bank} — No. Rek: *${acc.nomor_rekening}* a.n. ${acc.atas_nama}${ketSuffix}`
       );
     }
-  }
 
-  const catatan = rekeningPpdb?.catatan_pembayaran?.trim();
-  if (catatan) {
-    lines.push(`📌 Catatan: ${catatan}`);
-  }
+    const catatan = rekeningPpdb?.catatan_pembayaran?.trim();
+    if (catatan) {
+      lines.push(`📌 Catatan: ${catatan}`);
+    }
 
-  const waKonfirmasi = rekeningPpdb?.wa_konfirmasi?.trim() || SCHOOL_WHATSAPP;
-  if (activeAccounts.length > 0 || effectiveNominal !== null) {
+    const waKonfirmasi = rekeningPpdb?.wa_konfirmasi?.trim() || SCHOOL_WHATSAPP;
     lines.push(`📲 Konfirmasi & kirim bukti transfer ke: ${waKonfirmasi}`);
   }
 
@@ -252,13 +279,22 @@ Panitia PPDB ${SCHOOL_NAME}`;
         nominalOverride
       );
       const paymentLines = buildPaymentDetailsLines(rekeningPpdb, effectiveNominal);
-      const paymentSection =
-        paymentLines.length > 0 ? `\n\n${paymentLines.join("\n")}` : "";
+      if (paymentLines.length === 0) {
+        const waFallback = rekeningPpdb?.wa_konfirmasi?.trim() || SCHOOL_WHATSAPP;
+        return `Assalamu’alaikum Wr. Wb.
+Yth. ${parentName} dari Ananda *${studentName}*${regId},
+
+Alhamdulillah, berkas pendaftaran Ananda telah diverifikasi oleh tim panitia PPDB ${SCHOOL_NAME}. Untuk informasi rincian pembayaran daftar ulang, silakan menghubungi panitia melalui WhatsApp ${waFallback}.
+
+Terima kasih atas perhatian Bapak/Ibu.
+Wassalamu’alaikum Wr. Wb.
+Panitia PPDB ${SCHOOL_NAME}`;
+      }
 
       return `Assalamu’alaikum Wr. Wb.
 Yth. ${parentName} dari Ananda *${studentName}*${regId},
 
-Alhamdulillah, berkas pendaftaran Ananda telah diverifikasi oleh tim panitia PPDB ${SCHOOL_NAME}. Berikut informasi pembayaran daftar ulang:${paymentSection}
+Alhamdulillah, berkas pendaftaran Ananda telah diverifikasi oleh tim panitia PPDB ${SCHOOL_NAME}. Berikut informasi pembayaran daftar ulang:\n\n${paymentLines.join("\n")}
 
 Terima kasih atas perhatian Bapak/Ibu.
 Wassalamu’alaikum Wr. Wb.

@@ -22,12 +22,25 @@ interface EditBiayaClientProps {
   initialBiaya: BiayaItemRow[];
   initialCatatanSpp: string;
   initialRekeningPpdb?: RekeningPpdbContent;
+  rekeningLoadError?: boolean;
+}
+
+function normalizeRekeningForCompare(content: RekeningPpdbContent): RekeningPpdbContent {
+  return {
+    accounts: (content.accounts || []).map((acc) => ({
+      ...acc,
+      keterangan: acc.keterangan || "",
+    })),
+    catatan_pembayaran: content.catatan_pembayaran || "",
+    wa_konfirmasi: content.wa_konfirmasi || "",
+  };
 }
 
 export default function EditBiayaClient({
   initialBiaya,
   initialCatatanSpp,
   initialRekeningPpdb = DEFAULT_REKENING_PPDB,
+  rekeningLoadError = false,
 }: EditBiayaClientProps) {
   const [biayaItems, setBiayaItems] = useState<BiayaItemRow[]>(initialBiaya);
   const [catatanSpp, setCatatanSpp] = useState<string>(initialCatatanSpp || "");
@@ -48,10 +61,18 @@ export default function EditBiayaClient({
     rekening: initialRekeningPpdb || DEFAULT_REKENING_PPDB,
   });
 
+  const isRekeningDirty = useMemo(() => {
+    if (rekeningLoadError) return false;
+    return (
+      JSON.stringify(normalizeRekeningForCompare(rekeningPpdb)) !==
+      JSON.stringify(normalizeRekeningForCompare(savedSnapshot.rekening))
+    );
+  }, [rekeningPpdb, savedSnapshot.rekening, rekeningLoadError]);
+
   // Calculate if form has unsaved changes
   const isDirty = useMemo(() => {
     if (catatanSpp !== savedSnapshot.spp) return true;
-    if (JSON.stringify(rekeningPpdb) !== JSON.stringify(savedSnapshot.rekening)) return true;
+    if (isRekeningDirty) return true;
     if (deletedIds.length > 0) return true;
     if (biayaItems.length !== savedSnapshot.biaya.length) return true;
 
@@ -69,7 +90,7 @@ export default function EditBiayaClient({
       }
     }
     return false;
-  }, [biayaItems, catatanSpp, rekeningPpdb, deletedIds, savedSnapshot]);
+  }, [biayaItems, catatanSpp, isRekeningDirty, deletedIds, savedSnapshot]);
 
   // Live Totals
   const totals = useMemo(() => calculateTotals(biayaItems), [biayaItems]);
@@ -139,7 +160,7 @@ export default function EditBiayaClient({
         })),
         catatanSpp,
         deletedIds,
-        rekeningPpdb,
+        ...(isRekeningDirty && !rekeningLoadError ? { rekeningPpdb } : {}),
       };
 
       const result = await updateBiayaAndSppAction(payload);
@@ -293,6 +314,8 @@ export default function EditBiayaClient({
           <RekeningPpdbEditor
             value={rekeningPpdb}
             onChange={setRekeningPpdb}
+            loadError={rekeningLoadError}
+            disabled={rekeningLoadError}
           />
         </div>
 

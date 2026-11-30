@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import {
   Dialog,
@@ -35,12 +35,22 @@ import {
   DEFAULT_REKENING_PPDB,
   formatPendaftarWhatsAppMessage,
   getActiveRekeningAccounts,
+  isNominalOverrideInvalid,
   resolveNominalByGender,
   type BiayaSummary,
   type RekeningPpdbContent,
   type WhatsAppTemplateType,
 } from "@/lib/utils/rekening-ppdb";
 import { formatRupiah } from "@/app/admin/akademik/edit-biaya/utils";
+
+const DEFAULT_PREVIEW_RECIPIENT: WhatsAppRecipient = {
+  id: "sample",
+  nama_lengkap: "Ananda Calon Siswa",
+  nama_ayah_kandung: "Bapak/Ibu Orang Tua",
+  nomor_telepon: "081234567890",
+  jenis_kelamin: "L",
+  regId: "MIM-2026-001",
+};
 
 export interface WhatsAppRecipient {
   id: string;
@@ -98,24 +108,39 @@ export default function PendaftarWhatsAppModal({
   const [includeNominal, setIncludeNominal] = useState(true);
   const [nominalOverride, setNominalOverride] = useState("");
 
+  const recipientsKey = useMemo(
+    () => recipients.map((r) => r.id).join(","),
+    [recipients]
+  );
+
+  // Reset per-session state when modal opens or recipient selection changes
+  useEffect(() => {
+    setSentIds(new Set());
+    setNominalOverride("");
+    setIncludeNominal(true);
+    setIncludeRekeningInKelulusan(true);
+    setCopied(false);
+  }, [open, recipientsKey]);
+
   const activeAccounts = useMemo(
     () => getActiveRekeningAccounts(rekeningPpdb),
     [rekeningPpdb]
   );
 
   // Active recipient for preview
-  const primaryRecipient: WhatsAppRecipient = recipients[0] || {
-    id: "sample",
-    nama_lengkap: "Ananda Calon Siswa",
-    nama_ayah_kandung: "Bapak/Ibu Orang Tua",
-    nomor_telepon: "081234567890",
-    jenis_kelamin: "L",
-    regId: "MIM-2026-001",
-  };
+  const primaryRecipient: WhatsAppRecipient = useMemo(
+    () => recipients[0] || DEFAULT_PREVIEW_RECIPIENT,
+    [recipients]
+  );
 
   const resolvedPreviewNominal = useMemo(
     () => resolveNominalByGender(primaryRecipient.jenis_kelamin, biayaSummary),
     [primaryRecipient.jenis_kelamin, biayaSummary]
+  );
+
+  const overrideInvalid = useMemo(
+    () => isNominalOverrideInvalid(nominalOverride),
+    [nominalOverride]
   );
 
   // Generate message text based on template
@@ -345,7 +370,7 @@ export default function PendaftarWhatsAppModal({
                   </div>
                   <Link
                     href="/admin/akademik/edit-biaya"
-                    className="inline-flex items-center justify-center rounded-md border border-amber-600/30 bg-background px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 shrink-0"
+                    className="inline-flex items-center justify-center rounded-md border border-amber-600/30 bg-background px-2.5 py-2 sm:py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 shrink-0"
                   >
                     Kelola Rekening
                   </Link>
@@ -399,15 +424,21 @@ export default function PendaftarWhatsAppModal({
                       </Label>
                       <Input
                         id="nominal-override"
+                        inputMode="numeric"
                         value={nominalOverride}
                         onChange={(e) => setNominalOverride(e.target.value)}
                         placeholder={
-                          resolvedPreviewNominal !== null
+                          resolvedPreviewNominal !== null && resolvedPreviewNominal > 0
                             ? `Otomatis: Rp ${formatRupiah(resolvedPreviewNominal)}`
                             : "Otomatis sesuai total Putra/Putri"
                         }
                         className="h-10 text-sm sm:h-8 sm:text-xs bg-background"
                       />
+                      {overrideInvalid && (
+                        <p className="text-[11px] text-destructive">
+                          Masukkan angka nominal yang valid (contoh: 500000 atau 500.000).
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -419,7 +450,7 @@ export default function PendaftarWhatsAppModal({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Pratinjau Pesan ({primaryRecipient.nama_lengkap})
+                Pratinjau Pesan ({primaryRecipient.nama_lengkap || "(Nama Siswa)"})
               </span>
               <Button
                 variant="ghost"
@@ -464,7 +495,9 @@ export default function PendaftarWhatsAppModal({
             <div className="border rounded-lg overflow-hidden max-h-48 overflow-y-auto divide-y divide-border">
               {recipients.map((recipient) => {
                 const isSent = sentIds.has(recipient.id);
-                const hasPhone = Boolean(recipient.nomor_telepon);
+                const hasPhone = Boolean(
+                  recipient.nomor_telepon && /\d/.test(recipient.nomor_telepon)
+                );
 
                 return (
                   <div

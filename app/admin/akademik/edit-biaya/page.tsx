@@ -28,12 +28,19 @@ export default async function EditBiayaPage() {
     .eq("slug", "rekening-ppdb")
     .maybeSingle();
 
-  const [{ data: biaya, error: biayaError }, { data: catatanSpp }, { data: rekeningData }] =
-    await Promise.all([biayaPromise, sppPromise, rekeningPromise]);
+  const [
+    { data: biaya, error: biayaError },
+    { data: catatanSpp },
+    { data: rekeningData, error: rekeningError },
+  ] = await Promise.all([biayaPromise, sppPromise, rekeningPromise]);
 
   if (biayaError) {
     console.error("Gagal mengambil data biaya_pendaftaran:", biayaError);
     return redirect("/admin/akademik");
+  }
+
+  if (rekeningError) {
+    console.error("Gagal mengambil data rekening-ppdb:", rekeningError);
   }
 
   const defaultSppText = parseCatatanSpp(catatanSpp?.isi).catatan || "";
@@ -44,6 +51,7 @@ export default async function EditBiayaPage() {
       initialBiaya={biaya || []}
       initialCatatanSpp={defaultSppText}
       initialRekeningPpdb={initialRekeningPpdb}
+      rekeningLoadError={Boolean(rekeningError)}
     />
   );
 }

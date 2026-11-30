@@ -135,6 +135,8 @@ export function parseJadwalPendaftaran(rawIsi: any): JadwalPendaftaranIsi {
 export {
     DEFAULT_REKENING_PPDB,
     parseRekeningPpdb,
+    rekeningPpdbItemSchema,
+    rekeningPpdbContentSchema,
     type RekeningPpdbItem,
     type RekeningPpdbContent,
 } from "@/lib/utils/rekening-ppdb";

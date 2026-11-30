@@ -196,6 +196,7 @@ export async function updateBiayaAndSppAction(payload: UpdateBiayaAndSppPayload)
         revalidatePath('/admin/akademik');
         revalidatePath('/admin/akademik/edit-biaya');
         revalidatePath('/admin/pendaftar');
+        revalidatePath('/admin/pendaftar', 'layout');
         revalidatePath('/pendaftaran');
         revalidatePath('/portal/keuangan');
         revalidatePath('/admin/konten');

@@ -121,4 +121,43 @@ describe("updateBiayaAndSppAction rekeningPpdb persistence", () => {
     expect(res.success).toBe(true);
     expect(mockUpsert).not.toHaveBeenCalled();
   });
+
+  it("rejects unauthorized role before touching database", async () => {
+    mockRequireRole.mockResolvedValue({
+      authorized: false,
+      message: "Akses ditolak",
+    });
+
+    const res = await updateBiayaAndSppAction({
+      biaya: [],
+      catatanSpp: "Catatan SPP",
+      deletedIds: [],
+      rekeningPpdb: {
+        accounts: [],
+        catatan_pembayaran: "",
+        wa_konfirmasi: "",
+      },
+    });
+
+    expect(res.success).toBe(false);
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("returns error when rekening-ppdb upsert fails", async () => {
+    mockUpsert.mockResolvedValue({ error: { message: "Upsert DB error" } });
+
+    const res = await updateBiayaAndSppAction({
+      biaya: [],
+      catatanSpp: "Catatan SPP",
+      deletedIds: [],
+      rekeningPpdb: {
+        accounts: [],
+        catatan_pembayaran: "",
+        wa_konfirmasi: "",
+      },
+    });
+
+    expect(res.success).toBe(false);
+    expect(res.message).toContain("Upsert DB error");
+  });
 });

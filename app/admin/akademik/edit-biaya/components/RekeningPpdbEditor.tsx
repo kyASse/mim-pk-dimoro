@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Landmark, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Landmark, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,10 +16,18 @@ import type {
 interface RekeningPpdbEditorProps {
   value: RekeningPpdbContent;
   onChange: (nextValue: RekeningPpdbContent) => void;
+  disabled?: boolean;
+  loadError?: boolean;
 }
 
-export function RekeningPpdbEditor({ value, onChange }: RekeningPpdbEditorProps) {
+export function RekeningPpdbEditor({
+  value,
+  onChange,
+  disabled = false,
+  loadError = false,
+}: RekeningPpdbEditorProps) {
   const accounts = value.accounts || [];
+  const isLocked = disabled || loadError;
 
   const handleAddAccount = () => {
     const newAccount: RekeningPpdbItem = {
@@ -75,6 +83,7 @@ export function RekeningPpdbEditor({ value, onChange }: RekeningPpdbEditorProps)
           type="button"
           variant="outline"
           size="sm"
+          disabled={disabled || loadError}
           onClick={handleAddAccount}
           className="h-9 sm:h-8 px-3 text-xs gap-1.5 shrink-0 self-start sm:self-auto"
         >
@@ -82,6 +91,17 @@ export function RekeningPpdbEditor({ value, onChange }: RekeningPpdbEditorProps)
           <span>Tambah Rekening</span>
         </Button>
       </div>
+
+      {loadError && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Gagal memuat data rekening PPDB dari server. Pengeditan dan penyimpanan rekening dikunci sementara agar data yang tersimpan tidak tertimpa. Muat ulang halaman untuk mencoba kembali.
+          </span>
+        </div>
+      )}
+
+      <fieldset disabled={isLocked} className="space-y-4 disabled:opacity-60">
 
       {accounts.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 p-5 text-center space-y-2">
@@ -121,6 +141,7 @@ export function RekeningPpdbEditor({ value, onChange }: RekeningPpdbEditorProps)
                     <Switch
                       id={`rek-active-${acc.id}`}
                       checked={acc.is_active}
+                      disabled={isLocked}
                       onCheckedChange={(checked) =>
                         handleUpdateAccount(acc.id, { is_active: checked })
                       }
@@ -258,6 +279,7 @@ export function RekeningPpdbEditor({ value, onChange }: RekeningPpdbEditorProps)
           />
         </div>
       </div>
+      </fieldset>
     </div>
   );
 }

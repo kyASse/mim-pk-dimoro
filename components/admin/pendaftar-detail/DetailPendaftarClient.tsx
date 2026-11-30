@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,11 @@ export default function DetailPendaftarClient({
   biayaSummary,
 }: DetailPendaftarClientProps) {
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
+
+  const whatsAppRecipients = useMemo(
+    () => [{ ...pendaftar, regId }],
+    [pendaftar, regId]
+  );
 
   return (
     <div className="space-y-4 sm:space-y-5 max-w-7xl mx-auto pb-24 sm:pb-28 lg:pb-12">
@@ -71,7 +76,7 @@ export default function DetailPendaftarClient({
       <PendaftarWhatsAppModal
         open={isWhatsAppOpen}
         onOpenChange={setIsWhatsAppOpen}
-        recipients={[{ ...pendaftar, regId }]}
+        recipients={whatsAppRecipients}
         rekeningPpdb={rekeningPpdb}
         biayaSummary={biayaSummary}
       />

@@ -174,4 +174,73 @@ describe("PendaftarWhatsAppModal", () => {
     const preview = screen.getByTestId("wa-message-preview");
     expect(preview).not.toHaveTextContent("No. Rek");
   });
+
+  it("handles copy text, terkirim badge, unknown gender in bulk queue, digitless phones, and cross-recipient reset", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    vi.spyOn(window, "open").mockImplementation(
+      () => ({ opener: window }) as unknown as Window
+    );
+
+    const mixedRecipients: WhatsAppRecipient[] = [
+      recipients[0],
+      {
+        id: "p3",
+        nama_lengkap: "Budi Santoso",
+        nomor_telepon: "-",
+        jenis_kelamin: null,
+      },
+    ];
+
+    const { rerender } = render(
+      <PendaftarWhatsAppModal
+        open={true}
+        onOpenChange={vi.fn()}
+        recipients={mixedRecipients}
+        rekeningPpdb={sampleRekening}
+        biayaSummary={{ totalPutra: 0, totalPutri: 0 }}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /verifikasi & pembayaran/i })
+    );
+
+    // Zero totalPutra should not show "Otomatis: Rp 0" placeholder
+    const overrideInput = screen.getByRole("textbox", { name: /nominal biaya/i });
+    expect(overrideInput).not.toHaveAttribute("placeholder", "Otomatis: Rp 0");
+
+    // Digitless phone disables Send WA button
+    const sendButtons = screen.getAllByRole("button", { name: /kirim wa/i });
+    expect(sendButtons[0]).not.toBeDisabled();
+    expect(sendButtons[1]).toBeDisabled();
+
+    // Invalid non-numeric override shows inline warning
+    fireEvent.change(overrideInput, { target: { value: "gratis" } });
+    expect(screen.getByText(/masukkan angka nominal yang valid/i)).toBeInTheDocument();
+
+    // Send WA updates sent counter & badge
+    fireEvent.click(sendButtons[0]);
+    expect(screen.getByText("Terkirim")).toBeInTheDocument();
+
+    // Copy button invokes clipboard API
+    fireEvent.click(screen.getByRole("button", { name: /salin teks pesan/i }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Tersalin!")).toBeInTheDocument();
+
+    // Switching recipients resets override and sent status
+    rerender(
+      <PendaftarWhatsAppModal
+        open={true}
+        onOpenChange={vi.fn()}
+        recipients={[recipients[1]]}
+        rekeningPpdb={sampleRekening}
+        biayaSummary={sampleBiaya}
+      />
+    );
+    expect(
+      screen.getByRole("textbox", { name: /nominal biaya/i })
+    ).toHaveValue("");
+    expect(screen.queryByText("Terkirim")).not.toBeInTheDocument();
+  });
 });
