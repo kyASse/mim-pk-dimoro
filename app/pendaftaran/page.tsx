@@ -232,6 +232,12 @@ export default async function PendaftaranPage() {
                                                     </TableFooter>
                                                 </Table>
                                             </div>
+                                            <div className="mt-4 flex items-start gap-2.5 p-3.5 bg-emerald-50/70 dark:bg-emerald-950/20 rounded-lg border border-emerald-200/80 dark:border-emerald-900/40">
+                                                <Info className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <p className="text-sm text-emerald-900 dark:text-emerald-200 leading-relaxed">
+                                                    Informasi nomor rekening pembayaran resmi akan dikirimkan oleh panitia PPDB melalui WhatsApp setelah proses verifikasi berkas atau pengumuman kelulusan.
+                                                </p>
+                                            </div>
                                         </div>
 
                                         {/* SPP Notes */}
