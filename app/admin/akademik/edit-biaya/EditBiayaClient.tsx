@@ -12,18 +12,28 @@ import { BiayaMobileCardList } from "./components/BiayaMobileCardList";
 import { BiayaDesktopTable } from "./components/BiayaDesktopTable";
 import { SppEditorWithPreview } from "./components/SppEditorWithPreview";
 import { BiayaStickyMobileDock } from "./components/BiayaStickyMobileDock";
+import { RekeningPpdbEditor } from "./components/RekeningPpdbEditor";
+import {
+  DEFAULT_REKENING_PPDB,
+  type RekeningPpdbContent,
+} from "@/lib/utils/rekening-ppdb";
 
 interface EditBiayaClientProps {
   initialBiaya: BiayaItemRow[];
   initialCatatanSpp: string;
+  initialRekeningPpdb?: RekeningPpdbContent;
 }
 
 export default function EditBiayaClient({
   initialBiaya,
   initialCatatanSpp,
+  initialRekeningPpdb = DEFAULT_REKENING_PPDB,
 }: EditBiayaClientProps) {
   const [biayaItems, setBiayaItems] = useState<BiayaItemRow[]>(initialBiaya);
   const [catatanSpp, setCatatanSpp] = useState<string>(initialCatatanSpp || "");
+  const [rekeningPpdb, setRekeningPpdb] = useState<RekeningPpdbContent>(
+    initialRekeningPpdb || DEFAULT_REKENING_PPDB
+  );
   const [deletedIds, setDeletedIds] = useState<number[]>([]);
   const [isPending, startTransition] = useTransition();
 
@@ -31,14 +41,17 @@ export default function EditBiayaClient({
   const [savedSnapshot, setSavedSnapshot] = useState<{
     biaya: BiayaItemRow[];
     spp: string;
+    rekening: RekeningPpdbContent;
   }>({
     biaya: initialBiaya,
     spp: initialCatatanSpp || "",
+    rekening: initialRekeningPpdb || DEFAULT_REKENING_PPDB,
   });
 
   // Calculate if form has unsaved changes
   const isDirty = useMemo(() => {
     if (catatanSpp !== savedSnapshot.spp) return true;
+    if (JSON.stringify(rekeningPpdb) !== JSON.stringify(savedSnapshot.rekening)) return true;
     if (deletedIds.length > 0) return true;
     if (biayaItems.length !== savedSnapshot.biaya.length) return true;
 
@@ -56,7 +69,7 @@ export default function EditBiayaClient({
       }
     }
     return false;
-  }, [biayaItems, catatanSpp, deletedIds, savedSnapshot]);
+  }, [biayaItems, catatanSpp, rekeningPpdb, deletedIds, savedSnapshot]);
 
   // Live Totals
   const totals = useMemo(() => calculateTotals(biayaItems), [biayaItems]);
@@ -105,6 +118,7 @@ export default function EditBiayaClient({
   const handleReset = () => {
     setBiayaItems(savedSnapshot.biaya);
     setCatatanSpp(savedSnapshot.spp);
+    setRekeningPpdb(savedSnapshot.rekening);
     setDeletedIds([]);
     toast.info("Perubahan dibatalkan.");
   };
@@ -125,6 +139,7 @@ export default function EditBiayaClient({
         })),
         catatanSpp,
         deletedIds,
+        rekeningPpdb,
       };
 
       const result = await updateBiayaAndSppAction(payload);
@@ -132,6 +147,7 @@ export default function EditBiayaClient({
         setSavedSnapshot({
           biaya: biayaItems,
           spp: catatanSpp,
+          rekening: rekeningPpdb,
         });
         setDeletedIds([]);
         toast.success(result.message);
@@ -272,6 +288,12 @@ export default function EditBiayaClient({
               onChange={setCatatanSpp}
             />
           </div>
+
+          {/* Rekening Pembayaran PPDB Section */}
+          <RekeningPpdbEditor
+            value={rekeningPpdb}
+            onChange={setRekeningPpdb}
+          />
         </div>
 
         {/* Right Section (4 Cols): Sticky Inspector on Desktop (≥ lg) */}

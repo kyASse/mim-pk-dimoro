@@ -5,6 +5,10 @@ import { requireRole } from "@/lib/auth/guards";
 import type { UserRole } from "@/lib/auth/types";
 import { revalidatePath } from "next/cache";
 import { extractStoragePath } from "@/lib/utils/storage";
+import {
+    rekeningPpdbContentSchema,
+    type RekeningPpdbContent,
+} from "@/lib/utils/rekening-ppdb";
 
 const ALLOWED_BIAYA_ROLES: UserRole[] = ["super_admin", "admin", "admin_tu", "kepala_madrasah", "bendahara"];
 
@@ -66,12 +70,28 @@ export interface UpdateBiayaAndSppPayload {
     biaya: UnifiedBiayaItemInput[];
     catatanSpp: string;
     deletedIds?: number[];
+    rekeningPpdb?: RekeningPpdbContent;
 }
 
 export async function updateBiayaAndSppAction(payload: UpdateBiayaAndSppPayload): Promise<{ success: boolean; message: string }> {
     const auth = await requireRole(ALLOWED_BIAYA_ROLES);
     if (!auth.authorized) {
         return { success: false, message: auth.message || "Akses tidak diizinkan." };
+    }
+
+    let validatedRekening: RekeningPpdbContent | null = null;
+    if (payload.rekeningPpdb !== undefined) {
+        const parsedRekening = rekeningPpdbContentSchema.safeParse(payload.rekeningPpdb);
+        if (!parsedRekening.success) {
+            const firstIssue = parsedRekening.error.issues[0]?.message;
+            return {
+                success: false,
+                message: firstIssue
+                    ? `Data rekening PPDB tidak valid: ${firstIssue}`
+                    : "Data rekening PPDB tidak valid. Pastikan nama bank, nomor rekening, dan atas nama terisi.",
+            };
+        }
+        validatedRekening = parsedRekening.data;
     }
 
     try {
@@ -153,9 +173,29 @@ export async function updateBiayaAndSppAction(payload: UpdateBiayaAndSppPayload)
             return { success: false, message: `Gagal memperbarui catatan SPP: ${sppError.message}` };
         }
 
-        // 4. Revalidate seluruh halaman terkait
+        // 4. Upsert rekening-ppdb jika disertakan
+        if (validatedRekening !== null) {
+            const { error: rekeningError } = await admin
+                .from('konten_halaman')
+                .upsert(
+                    {
+                        slug: 'rekening-ppdb',
+                        judul: 'Rekening Pembayaran PPDB',
+                        isi: validatedRekening,
+                    },
+                    { onConflict: 'slug' }
+                );
+
+            if (rekeningError) {
+                console.error('Error upserting rekening PPDB:', rekeningError);
+                return { success: false, message: `Gagal memperbarui rekening PPDB: ${rekeningError.message}` };
+            }
+        }
+
+        // 5. Revalidate seluruh halaman terkait
         revalidatePath('/admin/akademik');
         revalidatePath('/admin/akademik/edit-biaya');
+        revalidatePath('/admin/pendaftar');
         revalidatePath('/pendaftaran');
         revalidatePath('/portal/keuangan');
         revalidatePath('/admin/konten');
