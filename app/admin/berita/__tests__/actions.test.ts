@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { revalidatePath } from 'next/cache';
 import {
   deleteBeritaAction,
   updateBeritaAction,
+  updateBeritaStatusAction,
   createBeritaAction,
   uploadBeritaInlineImageAction,
 } from '../actions';
@@ -283,6 +285,134 @@ describe('Admin Berita Server Actions', () => {
       expect(result.success).toBe(true);
       expect(result.message).toBe('Berita berhasil diperbarui.');
       expect(mockUpdateEq).toHaveBeenCalledWith('id', 1);
+      expect(revalidatePath).toHaveBeenCalledWith('/berita');
+      expect(revalidatePath).toHaveBeenCalledWith('/');
+    });
+
+    it('rejects invalid status value without hitting database', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const result = await updateBeritaAction(1, {
+        judul: 'Updated Title',
+        ringkasan: 'Updated Summary',
+        isi_lengkap: '<p>Updated Content</p>',
+        status: 'deleted',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Status berita tidak valid.');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateBeritaStatusAction', () => {
+    it('returns error when unauthenticated', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: null } });
+
+      const result = await updateBeritaStatusAction(1, 'arsip');
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Sesi telah berakhir. Silakan login kembali.');
+    });
+
+    it('returns error when user role is unauthorized', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'siswa' },
+            }),
+          }),
+        }),
+      });
+
+      const result = await updateBeritaStatusAction(1, 'arsip');
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Anda tidak memiliki wewenang untuk tindakan ini.');
+    });
+
+    it('rejects invalid status without calling database update', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const result = await updateBeritaStatusAction(1, 'deleted' as unknown as 'arsip');
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Status berita tidak valid.');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
+    });
+
+    it('archives berita and revalidates admin and public paths', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
+      mockAdminSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const result = await updateBeritaStatusAction(1, 'arsip');
+
+      expect(result.success).toBe(true);
+      expect(result.message).toBe('Berita berhasil diarsipkan.');
+      expect(mockUpdate).toHaveBeenCalledWith({ status: 'arsip' });
+      expect(mockUpdateEq).toHaveBeenCalledWith('id', 1);
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/berita');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin');
+      expect(revalidatePath).toHaveBeenCalledWith('/berita');
+      expect(revalidatePath).toHaveBeenCalledWith('/');
+      expect(revalidatePath).toHaveBeenCalledWith('/berita/1');
+    });
+
+    it('restores archived berita to terbit', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin_tu' },
+            }),
+          }),
+        }),
+      });
+
+      const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
+      mockAdminSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const result = await updateBeritaStatusAction(42, 'terbit');
+
+      expect(result.success).toBe(true);
+      expect(result.message).toBe('Berita berhasil diterbitkan kembali.');
+      expect(mockUpdate).toHaveBeenCalledWith({ status: 'terbit' });
+      expect(mockUpdateEq).toHaveBeenCalledWith('id', 42);
+      expect(revalidatePath).toHaveBeenCalledWith('/berita/42');
     });
   });
 
@@ -349,6 +479,7 @@ describe('Admin Berita Server Actions', () => {
       formData.append('judul', 'Berita Utama');
       formData.append('ringkasan', 'Ringkasan Utama');
       formData.append('isiLengkap', '<p>Isi Berita</p>');
+      formData.append('status', 'arsip');
       formData.append('image', file);
       formData.append('tambahkanKeGaleri', 'true');
 
@@ -361,10 +492,40 @@ describe('Admin Berita Server Actions', () => {
           judul: 'Berita Utama',
           ringkasan: 'Ringkasan Utama',
           isi_lengkap: '<p>Isi Berita</p>',
+          status: 'arsip',
           image_url: 'https://example.supabase.co/storage/v1/object/public/konten-publik/berita/header.png',
           penulis_id: 'user-1',
         })
       );
+    });
+
+    it('rejects invalid status on createBeritaAction', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const file = new File(['header'], 'header.png', { type: 'image/png' });
+      Object.defineProperty(file, 'size', { value: 1024 });
+
+      const formData = new FormData();
+      formData.append('judul', 'Berita Utama');
+      formData.append('ringkasan', 'Ringkasan Utama');
+      formData.append('isiLengkap', '<p>Isi Berita</p>');
+      formData.append('status', 'invalid_status');
+      formData.append('image', file);
+
+      const result = await createBeritaAction(formData);
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Status berita tidak valid.');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
     });
   });
 });
