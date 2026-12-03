@@ -12,17 +12,17 @@ vi.mock("@/lib/supabase/server", () => ({
 // Mock motion/react to avoid animation issues in test environment
 vi.mock("motion/react", () => ({
   motion: {
-    div: ({ children, whileInView, initial, animate, viewport, transition, ...props }: any) => (
-      <div {...props}>{children}</div>
+    div: ({ children, whileInView, initial, animate, viewport, transition, ...props }: Record<string, unknown> & { children?: React.ReactNode }) => (
+      <div {...(props as React.HTMLAttributes<HTMLDivElement>)}>{children}</div>
     ),
-    h2: ({ children, whileInView, initial, animate, viewport, transition, ...props }: any) => (
-      <h2 {...props}>{children}</h2>
+    h2: ({ children, whileInView, initial, animate, viewport, transition, ...props }: Record<string, unknown> & { children?: React.ReactNode }) => (
+      <h2 {...(props as React.HTMLAttributes<HTMLHeadingElement>)}>{children}</h2>
     ),
-    p: ({ children, whileInView, initial, animate, viewport, transition, ...props }: any) => (
-      <p {...props}>{children}</p>
+    p: ({ children, whileInView, initial, animate, viewport, transition, ...props }: Record<string, unknown> & { children?: React.ReactNode }) => (
+      <p {...(props as React.HTMLAttributes<HTMLParagraphElement>)}>{children}</p>
     ),
   },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
+  AnimatePresence: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   useReducedMotion: () => true,
 }));
 
@@ -42,6 +42,7 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       tanggal_terbit: "2025-01-15T08:00:00Z",
       penulis_id: "user-1",
       created_at: "2025-01-15T08:00:00Z",
+      status: "terbit",
     },
     {
       id: "2",
@@ -51,33 +52,112 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       tanggal_terbit: "2025-02-10T09:30:00Z",
       penulis_id: "user-2",
       created_at: "2025-02-10T09:30:00Z",
+      status: "terbit",
     },
   ];
 
-  const setupMockSupabase = (data: any[] | null, error: any = null) => {
-    const queryBuilder: any = {
-      eq: vi.fn(),
-      order: vi.fn(),
-      ilike: vi.fn(),
+  const mockArchivedItems = [
+    {
+      id: "10",
+      judul: "Dokumentasi Wisuda Tahfidz Angkatan 2025",
+      ringkasan: "Arsip wisuda tahfidz tahun ajaran 2024/2025.",
+      image_url: "/images/berita/wisuda-2025.jpg",
+      tanggal_terbit: "2025-06-15",
+      penulis_id: "user-1",
+      created_at: "2025-06-15T08:00:00Z",
+      status: "arsip",
+    },
+  ];
+
+  interface QueryResult {
+    data: Array<Record<string, unknown>> | null;
+    count?: number | null;
+    error: unknown;
+  }
+
+  interface MockQueryBuilder {
+    eq: ReturnType<typeof vi.fn>;
+    in: ReturnType<typeof vi.fn>;
+    gte: ReturnType<typeof vi.fn>;
+    lte: ReturnType<typeof vi.fn>;
+    order: ReturnType<typeof vi.fn>;
+    ilike: ReturnType<typeof vi.fn>;
+    range: ReturnType<typeof vi.fn>;
+    then: (onfulfilled: (value: QueryResult) => unknown) => Promise<unknown>;
+  }
+
+  const setupMockSupabase = (
+    listData: Array<Record<string, unknown>> | null,
+    options?: {
+      error?: unknown;
+      count?: number;
+      metaRows?: Array<{ status: string; tanggal_terbit: string | null }>;
+      secondPageData?: Array<Record<string, unknown>> | null;
+    }
+  ) => {
+    const error = options?.error ?? null;
+    const totalCount = options?.count ?? (listData ? listData.length : 0);
+    const metaRows =
+      options?.metaRows ??
+      (listData ?? []).map((item) => ({
+        status: String(item.status ?? "terbit"),
+        tanggal_terbit: (item.tanggal_terbit as string | null) ?? null,
+      }));
+
+    const listBuilders: MockQueryBuilder[] = [];
+
+    const createBuilder = (resultFactory: () => QueryResult): MockQueryBuilder => {
+      const builder: MockQueryBuilder = {
+        eq: vi.fn(),
+        in: vi.fn(),
+        gte: vi.fn(),
+        lte: vi.fn(),
+        order: vi.fn(),
+        ilike: vi.fn(),
+        range: vi.fn(),
+        then: (onfulfilled) => Promise.resolve(resultFactory()).then(onfulfilled),
+      };
+      builder.eq.mockReturnValue(builder);
+      builder.in.mockReturnValue(builder);
+      builder.gte.mockReturnValue(builder);
+      builder.lte.mockReturnValue(builder);
+      builder.order.mockReturnValue(builder);
+      builder.ilike.mockReturnValue(builder);
+      builder.range.mockReturnValue(builder);
+      return builder;
     };
 
-    // Return self on chaining
-    queryBuilder.eq.mockReturnValue(queryBuilder);
-    queryBuilder.order.mockReturnValue(queryBuilder);
-    queryBuilder.ilike.mockReturnValue(queryBuilder);
+    const mockSelect = vi.fn((columns: string) => {
+      if (columns === "status, tanggal_terbit") {
+        return createBuilder(() => ({ data: metaRows, error: null }));
+      }
 
-    // Make queryBuilder thenable / awaitable
-    queryBuilder.then = (onfulfilled: any) =>
-      Promise.resolve({ data, error }).then(onfulfilled);
+      const callIndex = listBuilders.length;
+      const resultData =
+        callIndex > 0 && options?.secondPageData !== undefined
+          ? options.secondPageData
+          : listData;
+
+      const builder = createBuilder(() => ({
+        data: resultData,
+        count: totalCount,
+        error,
+      }));
+      listBuilders.push(builder);
+      return builder;
+    });
 
     const mockSupabase = {
       from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue(queryBuilder),
+        select: mockSelect,
       }),
-      queryBuilder,
+      get listBuilder() {
+        return listBuilders[0];
+      },
+      listBuilders,
     };
 
-    vi.mocked(createClient).mockResolvedValue(mockSupabase as any);
+    vi.mocked(createClient).mockResolvedValue(mockSupabase as never);
     return mockSupabase;
   };
 
@@ -103,8 +183,8 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       expect(screen.getByText(new RegExp(SCHOOL_NAME, "i"))).toBeDefined();
     });
 
-    it("renders search input and button", async () => {
-      setupMockSupabase(mockNewsItems);
+    it("renders search input, button, and paginated terbit query by default", async () => {
+      const mockSupabase = setupMockSupabase(mockNewsItems);
 
       const searchParams = Promise.resolve({});
       const jsx = await BeritaPage({ searchParams });
@@ -113,6 +193,8 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       const searchInput = screen.getByPlaceholderText(/Cari berita atau kegiatan/i);
       expect(searchInput).toBeDefined();
       expect(screen.getByRole("button", { name: /Cari/i })).toBeDefined();
+      expect(mockSupabase.listBuilder.eq).toHaveBeenCalledWith("status", "terbit");
+      expect(mockSupabase.listBuilder.range).toHaveBeenCalledWith(0, 8);
     });
 
     it("renders news cards when articles are available", async () => {
@@ -129,18 +211,79 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
     });
   });
 
-  describe("Search Filtering", () => {
-    it("applies ilike query filter when search parameter q is provided", async () => {
-      const mockSupabase = setupMockSupabase([mockNewsItems[0]]);
+  describe("Archive Tab, Yearly Classification & Pagination", () => {
+    it("filters arsip status and yearly date range when tab=arsip&tahun=2025", async () => {
+      const mockSupabase = setupMockSupabase(mockArchivedItems, {
+        metaRows: [
+          { status: "terbit", tanggal_terbit: "2026-03-01" },
+          { status: "arsip", tanggal_terbit: "2026-01-10" },
+          { status: "arsip", tanggal_terbit: "2025-06-15" },
+        ],
+      });
 
-      const searchParams = Promise.resolve({ q: "Tahfidz" });
+      const searchParams = Promise.resolve({ tab: "arsip", tahun: "2025" });
       const jsx = await BeritaPage({ searchParams });
       render(jsx);
 
-      expect(mockSupabase.from).toHaveBeenCalledWith("berita");
-      expect(mockSupabase.queryBuilder.eq).toHaveBeenCalledWith("status", "terbit");
-      expect(mockSupabase.queryBuilder.ilike).toHaveBeenCalledWith("judul", "%Tahfidz%");
+      expect(mockSupabase.listBuilder.eq).toHaveBeenCalledWith("status", "arsip");
+      expect(mockSupabase.listBuilder.gte).toHaveBeenCalledWith("tanggal_terbit", "2025-01-01");
+      expect(mockSupabase.listBuilder.lte).toHaveBeenCalledWith("tanggal_terbit", "2025-12-31");
+      expect(screen.getByText(/Arsip per Tahun/i)).toBeDefined();
+      expect(screen.getByRole("link", { name: /2025 \(1\)/i })).toBeDefined();
+      expect(screen.getByText("Dokumentasi Wisuda Tahfidz Angkatan 2025")).toBeDefined();
+      expect(screen.getByText("Arsip")).toBeDefined();
+    });
+
+    it("re-clamps out-of-range page query to the last valid page", async () => {
+      const mockSupabase = setupMockSupabase([], {
+        count: 12,
+        secondPageData: [mockNewsItems[0]],
+        metaRows: Array.from({ length: 12 }, () => ({
+          status: "terbit",
+          tanggal_terbit: "2026-01-10",
+        })),
+      });
+
+      const searchParams = Promise.resolve({ page: "99" });
+      const jsx = await BeritaPage({ searchParams });
+      render(jsx);
+
+      expect(mockSupabase.listBuilders).toHaveLength(2);
+      expect(mockSupabase.listBuilders[0].range).toHaveBeenCalledWith(882, 890);
+      expect(mockSupabase.listBuilders[1].range).toHaveBeenCalledWith(9, 17);
       expect(screen.getByText("Prestasi Juara 1 Tahfidz Tingkat Kabupaten")).toBeDefined();
+    });
+  });
+
+  describe("Search Filtering", () => {
+    it("applies ilike query filter and preserves active archive context without page input", async () => {
+      const mockSupabase = setupMockSupabase(mockArchivedItems, {
+        metaRows: [{ status: "arsip", tanggal_terbit: "2025-06-15" }],
+      });
+
+      const searchParams = Promise.resolve({
+        tab: "arsip",
+        tahun: "2025",
+        bulan: "6",
+        q: "Wisuda",
+        page: "3",
+      });
+      const jsx = await BeritaPage({ searchParams });
+      const { container } = render(jsx);
+
+      expect(mockSupabase.from).toHaveBeenCalledWith("berita");
+      expect(mockSupabase.listBuilder.eq).toHaveBeenCalledWith("status", "arsip");
+      expect(mockSupabase.listBuilder.ilike).toHaveBeenCalledWith("judul", "%Wisuda%");
+
+      const hiddenTab = container.querySelector('input[type="hidden"][name="tab"]') as HTMLInputElement;
+      const hiddenTahun = container.querySelector('input[type="hidden"][name="tahun"]') as HTMLInputElement;
+      const hiddenBulan = container.querySelector('input[type="hidden"][name="bulan"]') as HTMLInputElement;
+      const hiddenPage = container.querySelector('input[name="page"]');
+
+      expect(hiddenTab?.value).toBe("arsip");
+      expect(hiddenTahun?.value).toBe("2025");
+      expect(hiddenBulan?.value).toBe("6");
+      expect(hiddenPage).toBeNull();
     });
 
     it("populates default input value with search query", async () => {

@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
-import { ChevronRight, Calendar } from "lucide-react";
+import { ChevronRight, Calendar, Archive } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 type NewsItem = {
     id: string;
@@ -18,9 +19,10 @@ type NewsItem = {
 interface NewsCardProps {
     item: NewsItem;
     index: number;
+    isArchived?: boolean;
 }
 
-export default function NewsCard({ item, index }: NewsCardProps) {
+export default function NewsCard({ item, index, isArchived = false }: NewsCardProps) {
     const shouldReduceMotion = useReducedMotion();
 
     const formatTanggal = (tanggal: string) => {
@@ -53,6 +55,17 @@ export default function NewsCard({ item, index }: NewsCardProps) {
                         className="object-cover transition-transform duration-500 group-hover:scale-105"
                         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                     />
+                    {isArchived && (
+                        <div className="absolute top-3 left-3">
+                            <Badge
+                                variant="secondary"
+                                className="inline-flex items-center gap-1 rounded-full bg-background/90 backdrop-blur-xs text-foreground border border-border/70 px-2.5 py-0.5 text-[11px] font-semibold shadow-xs"
+                            >
+                                <Archive className="w-3 h-3 text-muted-foreground" />
+                                <span>Arsip</span>
+                            </Badge>
+                        </div>
+                    )}
                 </div>
                 
                 <div className="p-6">
