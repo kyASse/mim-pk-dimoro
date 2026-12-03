@@ -144,4 +144,34 @@ describe('EditForm Component (app/admin/berita/edit/EditForm.tsx)', () => {
       expect(toast.error).toHaveBeenCalledWith('Terjadi kesalahan saat memperbarui berita');
     });
   });
+
+  it('preserves archived status when editing an archived article', async () => {
+    const updateActionMock = vi
+      .mocked(updateBeritaAction)
+      .mockResolvedValue({ success: true, message: 'Berhasil' });
+
+    render(
+      <EditForm
+        berita={{
+          ...mockBerita,
+          status: 'arsip',
+        }}
+      />
+    );
+
+    expect(screen.getByRole('combobox').textContent).toContain('Diarsipkan');
+
+    const submitBtn = screen.getByRole('button', { name: /Simpan Perubahan/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(updateActionMock).toHaveBeenCalledWith(101, {
+        judul: mockBerita.judul,
+        ringkasan: mockBerita.ringkasan,
+        isi_lengkap: mockBerita.isi_lengkap,
+        status: 'arsip',
+        tanggal_terbit: '2026-03-15',
+      });
+    });
+  });
 });

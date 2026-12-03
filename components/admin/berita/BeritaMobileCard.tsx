@@ -6,8 +6,14 @@ import Image from 'next/image';
 import { Eye, Edit, Calendar, FileText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import ArchiveStatusButton from '@/components/admin/berita/ArchiveStatusButton';
 import DeleteButton from '@/app/admin/berita/DeleteButton';
 import { cn } from '@/lib/utils';
+import {
+  getBeritaStatusLabel,
+  normalizeBeritaStatus,
+  type BeritaStatus,
+} from '@/lib/utils/berita-archive';
 
 export type BeritaItem = {
   id: number;
@@ -23,8 +29,15 @@ interface BeritaMobileCardProps {
   index: number;
 }
 
+const BADGE_CLASSES: Record<BeritaStatus, string> = {
+  terbit:
+    'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  draft: 'bg-muted text-muted-foreground border-border',
+  arsip: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
+};
+
 export default function BeritaMobileCard({ item, index }: BeritaMobileCardProps) {
-  const isPublished = item.status === 'published' || item.status === 'terbit';
+  const normalizedStatus = normalizeBeritaStatus(item.status);
 
   const formattedDate = new Date(item.tanggal_terbit).toLocaleDateString('id-ID', {
     day: 'numeric',
@@ -57,15 +70,13 @@ export default function BeritaMobileCard({ item, index }: BeritaMobileCardProps)
               #{index + 1}
             </span>
             <Badge
-              variant={isPublished ? 'default' : 'secondary'}
+              variant={normalizedStatus === 'terbit' ? 'default' : 'secondary'}
               className={cn(
                 'text-[10px] font-medium px-2 py-0.5 rounded-full border',
-                isPublished
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
-                  : 'bg-muted text-muted-foreground border-border'
+                BADGE_CLASSES[normalizedStatus]
               )}
             >
-              {isPublished ? 'Diterbitkan' : 'Draft'}
+              {getBeritaStatusLabel(normalizedStatus)}
             </Badge>
           </div>
 
@@ -87,7 +98,7 @@ export default function BeritaMobileCard({ item, index }: BeritaMobileCardProps)
       )}
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
+      <div className="flex items-center justify-end flex-wrap gap-2 pt-1 border-t border-border/40">
         <Button
           variant="outline"
           size="sm"
@@ -110,6 +121,7 @@ export default function BeritaMobileCard({ item, index }: BeritaMobileCardProps)
             <span>Edit</span>
           </Link>
         </Button>
+        <ArchiveStatusButton beritaId={item.id} currentStatus={item.status} />
         <DeleteButton beritaId={item.id} imageUrl={item.image_url} />
       </div>
     </div>

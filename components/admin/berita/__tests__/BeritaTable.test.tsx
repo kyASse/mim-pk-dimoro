@@ -24,6 +24,15 @@ vi.mock('@/app/admin/berita/DeleteButton', () => ({
   ),
 }));
 
+// Mock ArchiveStatusButton
+vi.mock('@/components/admin/berita/ArchiveStatusButton', () => ({
+  default: ({ beritaId, currentStatus }: { beritaId: number; currentStatus: string }) => (
+    <button data-testid={`archive-btn-${beritaId}`} data-status={currentStatus}>
+      {currentStatus === 'arsip' ? 'Terbitkan' : 'Arsipkan'}
+    </button>
+  ),
+}));
+
 const mockBerita: BeritaItem[] = [
   {
     id: 1,
@@ -49,6 +58,14 @@ const mockBerita: BeritaItem[] = [
     image_url: 'https://test.com/outing.jpg',
     status: 'draft',
   },
+  {
+    id: 4,
+    judul: 'Dokumentasi Wisuda Tahfidz 2024',
+    ringkasan: 'Arsip kegiatan wisuda tahfidz angkatan sebelumnya.',
+    tanggal_terbit: '2024-06-15T08:00:00Z',
+    image_url: 'https://test.com/wisuda.jpg',
+    status: 'arsip',
+  },
 ];
 
 describe('BeritaTable component', () => {
@@ -56,35 +73,56 @@ describe('BeritaTable component', () => {
     vi.clearAllMocks();
   });
 
-  it('renders metric cards with correct counts', () => {
+  it('renders metric cards with correct counts including archive', () => {
     render(<BeritaTable berita={mockBerita} />);
 
-    // Total: 3, Diterbitkan: 2, Draft: 1
+    // Total: 4, Diterbitkan: 2, Draft: 1, Arsip: 1
     expect(screen.getByText('Total Berita')).toBeDefined();
     expect(screen.getAllByText('Diterbitkan').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Draft').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Arsip').length).toBeGreaterThan(0);
 
-    // Verify stats numbers
     const totalCount = screen.getByTestId('stat-total-count');
     const publishedCount = screen.getByTestId('stat-published-count');
     const draftCount = screen.getByTestId('stat-draft-count');
+    const archivedCount = screen.getByTestId('stat-archived-count');
 
-    expect(totalCount.textContent).toBe('3');
+    expect(totalCount.textContent).toBe('4');
     expect(publishedCount.textContent).toBe('2');
     expect(draftCount.textContent).toBe('1');
+    expect(archivedCount.textContent).toBe('1');
   });
 
-  it('filters data when status pill tabs are clicked', () => {
+  it('filters data when status pill tabs are clicked and enforces mobile tab safeguards', () => {
     render(<BeritaTable berita={mockBerita} />);
 
     // Click Draft tab
     const draftTab = screen.getByRole('button', { name: /^draft/i });
+    expect(draftTab.className).toContain('shrink-0');
+    expect(draftTab.className).toContain('whitespace-nowrap');
+    expect(draftTab.className).toContain('min-w-max');
+    expect(draftTab.className).toContain('px-4');
+
     fireEvent.click(draftTab);
 
-    // Only "Rencana Pelaksanaan Outing Class 2026" should remain visible in both desktop and mobile
     expect(screen.queryByText('Kegiatan Pondok Ramadhan 1447 H')).toBeNull();
     expect(screen.queryByText('Prestasi Juara 1 Robotik Tingkat Provinsi')).toBeNull();
+    expect(screen.queryByText('Dokumentasi Wisuda Tahfidz 2024')).toBeNull();
     expect(screen.getAllByText('Rencana Pelaksanaan Outing Class 2026').length).toBeGreaterThan(0);
+
+    // Click Arsip tab
+    const arsipTab = screen.getByRole('button', { name: /^arsip \(1\)/i });
+    expect(arsipTab.className).toContain('shrink-0');
+    expect(arsipTab.className).toContain('whitespace-nowrap');
+    expect(arsipTab.className).toContain('min-w-max');
+    expect(arsipTab.className).toContain('px-4');
+
+    fireEvent.click(arsipTab);
+
+    expect(screen.queryByText('Rencana Pelaksanaan Outing Class 2026')).toBeNull();
+    expect(screen.getAllByText('Dokumentasi Wisuda Tahfidz 2024').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Diarsipkan').length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId('archive-btn-4').length).toBeGreaterThan(0);
   });
 
   it('filters data by search query matching title or summary', () => {

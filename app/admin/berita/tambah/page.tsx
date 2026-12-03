@@ -39,13 +39,14 @@ import { ArrowLeft, Upload, Image as ImageIcon, X, Calendar, Save, Sparkles } fr
 import Image from "next/image";
 import RichTextEditor from "@/components/admin/berita/RichTextEditor";
 import { compressImageToWebP } from "@/lib/utils/image-compression";
+import { BERITA_STATUSES } from "@/lib/utils/berita-archive";
 
 // Schema validation untuk form berita
 const newsFormSchema = z.object({
   judul: z.string().min(1, "Judul berita wajib diisi").max(200, "Judul maksimal 200 karakter"),
   ringkasan: z.string().min(1, "Ringkasan wajib diisi").max(500, "Ringkasan maksimal 500 karakter"),
   isiLengkap: z.string().min(1, "Isi lengkap berita wajib diisi"),
-  status: z.enum(["draft", "terbit"]),
+  status: z.enum(BERITA_STATUSES),
   tanggalTerbit: z.string().min(1, "Tanggal terbit wajib diisi"),
   tambahkanKeGaleri: z.boolean().optional(),
 });
@@ -264,6 +265,7 @@ export default function TambahBeritaPage() {
                           <SelectContent className="bg-popover border-border">
                             <SelectItem value="draft">Draft (Draf)</SelectItem>
                             <SelectItem value="terbit">Dipublikasikan</SelectItem>
+                            <SelectItem value="arsip">Diarsipkan</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
