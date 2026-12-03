@@ -11,6 +11,7 @@ import UpcomingEventsSection from './UpcomingEventsSection';
 import CalendarGridView from './CalendarGridView';
 import CalendarAgendaView from './CalendarAgendaView';
 import EventDetailModal from './EventDetailModal';
+import AcademicYearDownloadDialog from './AcademicYearDownloadDialog';
 
 export interface KalenderAkademikProps {
   initialEvents?: CalendarEvent[];
@@ -150,6 +151,7 @@ export default function KalenderAkademik({ initialEvents }: KalenderAkademikProp
         onViewChange={setActiveView}
         categories={categories}
         onSyncAll={handleSyncAll}
+        downloadAction={<AcademicYearDownloadDialog events={events} source="public" />}
       />
 
       {/* 3. Main Calendar View: Grid or Agenda */}

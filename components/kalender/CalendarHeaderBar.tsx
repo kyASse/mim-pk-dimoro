@@ -13,6 +13,7 @@ export interface CalendarHeaderBarProps {
   onViewChange: (view: 'grid' | 'agenda') => void;
   categories: string[];
   onSyncAll?: () => void;
+  downloadAction?: React.ReactNode;
 }
 
 export default function CalendarHeaderBar({
@@ -24,6 +25,7 @@ export default function CalendarHeaderBar({
   onViewChange,
   categories,
   onSyncAll,
+  downloadAction,
 }: CalendarHeaderBarProps) {
   return (
     <div className="p-1.5 sm:p-2 bg-emerald-950/5 dark:bg-white/5 ring-1 ring-emerald-950/10 dark:ring-white/10 rounded-2xl sm:rounded-3xl">
@@ -83,19 +85,21 @@ export default function CalendarHeaderBar({
               </button>
             </div>
 
-            {/* Sync Button */}
-            {onSyncAll && (
-              <button
-                type="button"
-                onClick={onSyncAll}
-                className="h-10 sm:h-9 px-3 rounded-xl border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 active:scale-[0.98] transition-all text-xs font-semibold flex items-center gap-1.5 shrink-0"
-                title="Ekspor dan sinkronkan seluruh jadwal ke kalender ponsel (.ics)"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sync Semua</span>
-                <span className="sm:hidden">.ics</span>
-              </button>
-            )}
+            {/* Sync / 1-Year Download Action */}
+            {downloadAction
+              ? downloadAction
+              : onSyncAll && (
+                  <button
+                    type="button"
+                    onClick={onSyncAll}
+                    className="h-10 sm:h-9 px-3 rounded-xl border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 active:scale-[0.98] transition-all text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                    title="Ekspor dan sinkronkan seluruh jadwal ke kalender ponsel (.ics)"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Sync Semua</span>
+                    <span className="sm:hidden">.ics</span>
+                  </button>
+                )}
           </div>
         </div>
 
