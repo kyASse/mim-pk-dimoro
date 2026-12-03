@@ -46,6 +46,7 @@ import PendaftarWhatsAppModal, {
 } from "./PendaftarWhatsAppModal";
 import { filterPendaftarList } from "@/lib/utils/pendaftar-filter";
 import { exportToExcelEmisDapodik } from "@/lib/utils/pendaftar-export";
+import type { BiayaSummary, RekeningPpdbContent } from "@/lib/utils/rekening-ppdb";
 
 export type PendaftarItem = {
   id: string;
@@ -96,12 +97,16 @@ export type PendaftarItem = {
 
 interface PendaftarTableProps {
   pendaftar: PendaftarItem[];
+  rekeningPpdb?: RekeningPpdbContent;
+  biayaSummary?: BiayaSummary | null;
 }
 
 const ITEMS_PER_PAGE = 10;
 
 export default function PendaftarTable({
   pendaftar: initialPendaftar,
+  rekeningPpdb,
+  biayaSummary,
 }: PendaftarTableProps) {
   const [pendaftar, setPendaftar] = useState<PendaftarItem[]>(initialPendaftar);
   const [searchQuery, setSearchQuery] = useState("");
@@ -302,6 +307,7 @@ export default function PendaftarTable({
         nama_ayah_kandung: item.nama_ayah_kandung,
         nomor_telepon: item.nomor_telepon,
         status_pendaftaran: item.status_pendaftaran,
+        jenis_kelamin: item.jenis_kelamin,
         regId: regIdMap.get(item.id),
       },
     ]);
@@ -317,6 +323,7 @@ export default function PendaftarTable({
       nama_ayah_kandung: p.nama_ayah_kandung,
       nomor_telepon: p.nomor_telepon,
       status_pendaftaran: p.status_pendaftaran,
+      jenis_kelamin: p.jenis_kelamin,
       regId: regIdMap.get(p.id),
     }));
     setWhatsAppRecipients(recipients);
@@ -1029,6 +1036,8 @@ export default function PendaftarTable({
         open={isWhatsAppModalOpen}
         onOpenChange={setIsWhatsAppModalOpen}
         recipients={whatsAppRecipients}
+        rekeningPpdb={rekeningPpdb}
+        biayaSummary={biayaSummary}
       />
     </div>
   );
