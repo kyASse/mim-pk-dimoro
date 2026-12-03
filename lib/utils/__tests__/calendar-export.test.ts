@@ -1,4 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('xlsx', () => {
+  const mockUtils = {
+    aoa_to_sheet: vi.fn().mockReturnValue({}),
+    book_new: vi.fn().mockReturnValue({}),
+    book_append_sheet: vi.fn(),
+  };
+  return {
+    default: {
+      utils: mockUtils,
+      writeFile: vi.fn(),
+    },
+    utils: mockUtils,
+    writeFile: vi.fn(),
+  };
+});
+
+import * as XLSX from 'xlsx';
 import {
   categoryColors,
   availableCategories,
@@ -9,8 +27,14 @@ import {
   generateICalContent,
   downloadICalFile,
   createGoogleCalendarUrl,
+  ACADEMIC_YEAR_EXCEL_HEADERS,
+  sanitizeExcelCell,
+  prepareAcademicYearExcelRows,
+  exportAcademicYearToExcel,
+  downloadAcademicYearICal,
 } from '../calendar-export';
 import type { CalendarEvent } from '../calendar-query';
+import type { AcademicCalendarEventLike } from '../academic-year';
 
 describe('Calendar Constants & Category Configs', () => {
   it('maintains backward compatibility with categoryColors and availableCategories', () => {
@@ -193,6 +217,166 @@ describe('Calendar Export Engine (iCalendar RFC 5545 & Google Calendar)', () => 
       expect(clickSpy).toHaveBeenCalled();
       expect(removeSpy).toHaveBeenCalled();
       expect(global.URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/test');
+    });
+  });
+});
+
+describe('Academic Year 1-Year Export (Excel & Filtered iCal)', () => {
+  const yearEvents: AcademicCalendarEventLike[] = [
+    {
+      id: 1,
+      judul: 'Event Sebelum TA',
+      tanggal: '2026-06-15',
+      kategori: 'Kegiatan Sekolah',
+    },
+    {
+      id: 2,
+      judul: '=MPLS Siswa Baru',
+      tanggal: '2026-07-13',
+      tanggal_berakhir: '2026-07-15',
+      waktu: '07:30 - 11:00 WIB',
+      kategori: 'Masa Pengenalan Lingkungan Sekolah',
+      deskripsi: '+Pengenalan lingkungan madrasah',
+    },
+    {
+      id: 3,
+      judul: 'Libur Semester Gasal',
+      tanggal: '2026-12-22',
+      tanggal_berakhir: '2027-01-02',
+      kategori: 'Libur Semester',
+      deskripsi: null,
+    },
+    {
+      id: 4,
+      judul: 'Penerimaan LHB Genap',
+      tanggal: '2027-06-19',
+      kategori: 'Penerimaan LHB',
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    global.URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/academic');
+    global.URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('sanitizeExcelCell', () => {
+    it('prefixes formula-trigger characters with a single quote', () => {
+      expect(sanitizeExcelCell('=SUM(A1)')).toBe("'=SUM(A1)");
+      expect(sanitizeExcelCell('+1+1')).toBe("'+1+1");
+      expect(sanitizeExcelCell('-cmd')).toBe("'-cmd");
+      expect(sanitizeExcelCell('@test')).toBe("'@test");
+      expect(sanitizeExcelCell('\t=1')).toBe("'\t=1");
+      expect(sanitizeExcelCell('\r=1')).toBe("'\r=1");
+      expect(sanitizeExcelCell('  =TRIM(A1)')).toBe("'  =TRIM(A1)");
+    });
+
+    it('preserves normal text and converts empty/nullish values to dash', () => {
+      expect(sanitizeExcelCell('Upacara HUT RI')).toBe('Upacara HUT RI');
+      expect(sanitizeExcelCell(null)).toBe('-');
+      expect(sanitizeExcelCell(undefined)).toBe('-');
+      expect(sanitizeExcelCell('')).toBe('-');
+    });
+  });
+
+  describe('prepareAcademicYearExcelRows', () => {
+    it('maps filtered academic year events chronologically with sanitized cells', () => {
+      expect(ACADEMIC_YEAR_EXCEL_HEADERS).toEqual([
+        'No',
+        'Semester',
+        'Bulan',
+        'Tanggal Mulai',
+        'Tanggal Berakhir',
+        'Rentang Tanggal',
+        'Nama Kegiatan',
+        'Kategori',
+        'Waktu',
+        'Keterangan',
+      ]);
+
+      const rows = prepareAcademicYearExcelRows(yearEvents, '2026/2027');
+      expect(rows).toHaveLength(3);
+
+      expect(rows[0]).toEqual([
+        1,
+        'Semester Gasal',
+        'Juli 2026',
+        '2026-07-13',
+        '2026-07-15',
+        '13 – 15 Jul 2026',
+        "'=MPLS Siswa Baru",
+        'Masa Pengenalan Lingkungan Sekolah',
+        '07:30 - 11:00 WIB',
+        "'+Pengenalan lingkungan madrasah",
+      ]);
+
+      expect(rows[1][1]).toBe('Semester Gasal');
+      expect(rows[1][2]).toBe('Desember 2026');
+      expect(rows[1][5]).toBe('22 Des 2026 – 2 Jan 2027');
+
+      expect(rows[2][1]).toBe('Semester Genap');
+      expect(rows[2][2]).toBe('Juni 2027');
+      expect(rows[2][4]).toBe('2027-06-19');
+    });
+  });
+
+  describe('exportAcademicYearToExcel', () => {
+    it('returns false and does not call XLSX.writeFile when academic year has 0 events', () => {
+      const result = exportAcademicYearToExcel(yearEvents, '2028/2029');
+      expect(result).toBe(false);
+      expect(XLSX.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('creates valid sheet name (<=31 chars, no slash) and downloads expected .xlsx filename', () => {
+      const result = exportAcademicYearToExcel(yearEvents, '2026/2027');
+      expect(result).toBe(true);
+      expect(XLSX.utils.book_append_sheet).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        'Kalender 2026-2027'
+      );
+      expect(XLSX.writeFile).toHaveBeenCalledWith(
+        expect.anything(),
+        'kalender-akademik-mim-dimoro-TA-2026-2027.xlsx'
+      );
+    });
+  });
+
+  describe('downloadAcademicYearICal', () => {
+    it('returns false when academic year has 0 events', () => {
+      expect(downloadAcademicYearICal(yearEvents, '2028/2029')).toBe(false);
+    });
+
+    it('exports filtered academic year events to .ics with TA filename and X-WR-CALNAME', () => {
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const originalBlob = global.Blob;
+      const blobChunks: string[] = [];
+      global.Blob = class MockBlob extends originalBlob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          if (parts) {
+            blobChunks.push(parts.map(String).join(''));
+          }
+        }
+      } as unknown as typeof Blob;
+
+      const result = downloadAcademicYearICal(yearEvents, '2026/2027');
+      expect(result).toBe(true);
+      expect(clickSpy).toHaveBeenCalled();
+
+      const anchor = clickSpy.mock.instances[0] as HTMLAnchorElement;
+      expect(anchor.getAttribute('download')).toBe('kalender-akademik-mim-dimoro-TA-2026-2027.ics');
+
+      const icsContent = blobChunks[0] || '';
+      expect(icsContent).toContain('X-WR-CALNAME:Kalender Akademik MIM Dimoro TA 2026/2027');
+      expect(icsContent).toContain('SUMMARY:=MPLS Siswa Baru');
+      expect(icsContent).not.toContain('SUMMARY:Event Sebelum TA');
+
+      global.Blob = originalBlob;
     });
   });
 });

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Plus, ExternalLink, ChevronRight, Home, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import KalenderManagement, { type KegiatanAkademik } from "@/components/admin/kalender/KalenderManagement";
+import AcademicYearDownloadDialog from "@/components/kalender/AcademicYearDownloadDialog";
 import { SCHOOL_NAME } from "@/lib/school-config";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +68,13 @@ export default async function KelolaKalenderPage() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                    <AcademicYearDownloadDialog
+                        events={kegiatan}
+                        source="admin"
+                        triggerClassName="flex-1 sm:flex-initial sm:h-10 rounded-xl px-3.5 text-xs sm:text-sm"
+                    />
+
                     <Button
                         variant="outline"
                         asChild

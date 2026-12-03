@@ -6,7 +6,10 @@ import PublicMobileFloatingBar from "./PublicMobileFloatingBar";
 
 export default function LayoutContent({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
-    const hideNavbar = pathname.startsWith("/portal") || pathname.startsWith("/admin");
+    const hideNavbar =
+        pathname.startsWith("/portal") ||
+        pathname.startsWith("/admin") ||
+        pathname === "/kalender-akademik/cetak";
 
     return (
         <ThemeProvider
