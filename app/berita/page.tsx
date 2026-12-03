@@ -84,40 +84,30 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
       ? getDateRangeForPeriod(state.tahun, state.bulan)
       : undefined;
 
-  const applyBeritaFilters = <T extends {
-    eq: (column: string, value: string) => T;
-    gte: (column: string, value: string) => T;
-    lte: (column: string, value: string) => T;
-    ilike: (column: string, value: string) => T;
-  }>(
-    queryBuilder: T
-  ): T => {
-    let filtered = queryBuilder.eq("status", targetStatus);
+  const createFilteredQuery = <TColumns extends string>(columns: TColumns, head: boolean) => {
+    let query = supabase
+      .from("berita")
+      .select(columns, head ? { count: "exact", head: true } : { count: "exact" })
+      .eq("status", targetStatus);
 
     if (periodRange) {
-      filtered = filtered
+      query = query
         .gte("tanggal_terbit", periodRange.startDate)
         .lte("tanggal_terbit", periodRange.endDate);
     }
 
     if (state.q) {
-      filtered = filtered.ilike("judul", `%${state.q}%`);
+      query = query.ilike("judul", `%${state.q}%`);
     }
 
-    return filtered;
+    return query;
   };
 
   const fetchPaginatedBerita = async (from: number, to: number) => {
-    const baseQuery = applyBeritaFilters(
-      supabase
-        .from("berita")
-        .select(
-          "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status",
-          { count: "exact" }
-        )
-    );
-
-    return baseQuery
+    return createFilteredQuery(
+      "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status",
+      false
+    )
       .order("tanggal_terbit", { ascending: false })
       .order("id", { ascending: false })
       .range(from, to);
@@ -128,9 +118,7 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
 
   if (state.page > 1) {
     // Pre-count before .range() to avoid PostgREST PGRST103 (HTTP 416) when page exceeds total rows
-    const { count: headCount, error: countError } = await applyBeritaFilters(
-      supabase.from("berita").select("id", { count: "exact", head: true })
-    );
+    const { count: headCount, error: countError } = await createFilteredQuery("id", true);
 
     if (countError) {
       console.error("Error counting berita:", countError);
