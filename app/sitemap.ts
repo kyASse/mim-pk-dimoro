@@ -1,11 +1,13 @@
 import type { MetadataRoute } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@supabase/supabase-js";
 import { SCHOOL_DOMAIN } from "@/lib/school-config";
 import { normalizeBeritaStatus } from "@/lib/utils/berita-archive";
 
+export const dynamic = "force-dynamic";
+
 interface SitemapBeritaRow {
   id: number | string;
-  updated_at?: string | null;
+  created_at?: string | null;
   tanggal_terbit?: string | null;
   status?: string | null;
 }
@@ -33,33 +35,40 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: path === "" ? 1 : 0.7,
   }));
 
-  // Dynamic entries: published and archived berita
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return staticEntries;
+  }
+
+  // Dynamic entries: published and archived berita via cookieless public anon client
   try {
-    const supabase = await createClient();
+    const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
     const { data: berita } = await supabase
-      .from('berita')
-      .select('id, updated_at, tanggal_terbit, status')
-      .in('status', ['terbit', 'arsip'])
-      .order('tanggal_terbit', { ascending: false });
+      .from("berita")
+      .select("id, created_at, tanggal_terbit, status")
+      .in("status", ["terbit", "arsip"])
+      .order("tanggal_terbit", { ascending: false });
 
     const rows = (berita ?? []) as SitemapBeritaRow[];
     const beritaEntries: MetadataRoute.Sitemap = rows.map((b) => {
       const normalized = normalizeBeritaStatus(b.status);
       return {
         url: `${siteUrl}/berita/${b.id}`,
-        lastModified: b.updated_at
-          ? new Date(b.updated_at)
+        lastModified: b.created_at
+          ? new Date(b.created_at)
           : b.tanggal_terbit
             ? new Date(b.tanggal_terbit)
             : now,
-        changeFrequency: normalized === 'arsip' ? 'monthly' : 'weekly',
-        priority: normalized === 'arsip' ? 0.4 : 0.6,
+        changeFrequency: normalized === "arsip" ? "monthly" : "weekly",
+        priority: normalized === "arsip" ? 0.4 : 0.6,
       };
     });
 
     return [...staticEntries, ...beritaEntries];
   } catch {
-    // If any error (e.g., env missing), fall back to static only
     return staticEntries;
   }
 }

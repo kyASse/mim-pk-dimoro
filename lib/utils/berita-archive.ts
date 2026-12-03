@@ -6,6 +6,7 @@ export const BERITA_PAGE_SIZE = 9;
 
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
+const MAX_PAGE = 10000;
 
 const BULAN_INDONESIA = [
   'Januari',
@@ -94,7 +95,8 @@ function parsePageParam(raw: string | undefined): number {
   const trimmed = raw.trim();
   if (!/^\d+$/.test(trimmed)) return 1;
   const parsed = Number(trimmed);
-  return parsed >= 1 ? parsed : 1;
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return Math.min(Math.floor(parsed), MAX_PAGE);
 }
 
 /**

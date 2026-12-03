@@ -65,6 +65,10 @@ describe('berita-archive utilities', () => {
         q: 'tahfidz',
         page: 1,
       });
+
+      const hugePageResult = parseBeritaSearchParams({ page: '999999999999999999999' });
+      expect(Number.isSafeInteger(hugePageResult.page)).toBe(true);
+      expect(hugePageResult.page).toBeLessThanOrEqual(10000);
     });
 
     it('ignores bulan when tahun is absent or invalid', () => {

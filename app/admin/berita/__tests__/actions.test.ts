@@ -312,6 +312,47 @@ describe('Admin Berita Server Actions', () => {
       expect(result.message).toBe('Status berita tidak valid.');
       expect(mockAdminSupabase.from).not.toHaveBeenCalled();
     });
+
+    it('rejects non-positive beritaId and strips unexpected fields before updating DB', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const invalidIdRes = await updateBeritaAction(0, {
+        judul: 'Title',
+        ringkasan: 'Summary',
+        isi_lengkap: 'Content',
+      });
+      expect(invalidIdRes.success).toBe(false);
+      expect(invalidIdRes.message).toBe('ID berita tidak valid.');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
+
+      const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
+      mockAdminSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const payloadWithExtra = {
+        judul: 'Clean Title',
+        ringkasan: 'Clean Summary',
+        isi_lengkap: '<p>Clean</p>',
+        penulis_id: 'attacker-id',
+      } as unknown as Parameters<typeof updateBeritaAction>[1];
+
+      const validRes = await updateBeritaAction(5, payloadWithExtra);
+      expect(validRes.success).toBe(true);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        judul: 'Clean Title',
+        ringkasan: 'Clean Summary',
+        isi_lengkap: '<p>Clean</p>',
+      });
+    });
   });
 
   describe('updateBeritaStatusAction', () => {
@@ -358,6 +399,25 @@ describe('Admin Berita Server Actions', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe('Status berita tidak valid.');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid beritaId without calling database update', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const result = await updateBeritaStatusAction(-5, 'arsip');
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('ID berita tidak valid.');
       expect(mockAdminSupabase.from).not.toHaveBeenCalled();
     });
 

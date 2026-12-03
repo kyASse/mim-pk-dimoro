@@ -127,22 +127,26 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       return builder;
     };
 
-    const mockSelect = vi.fn((columns: string) => {
+    const mockSelect = vi.fn((columns: string, selectOptions?: { count?: string; head?: boolean }) => {
       if (columns === "status, tanggal_terbit") {
         return createBuilder(() => ({ data: metaRows, error: null }));
       }
 
-      const callIndex = listBuilders.length;
-      const resultData =
-        callIndex > 0 && options?.secondPageData !== undefined
-          ? options.secondPageData
-          : listData;
+      if (selectOptions?.head) {
+        return createBuilder(() => ({ data: null, count: totalCount, error: null }));
+      }
 
-      const builder = createBuilder(() => ({
-        data: resultData,
-        count: totalCount,
-        error,
-      }));
+      const builder = createBuilder(() => {
+        const rangeArgs = builder.range.mock.calls[0] as [number, number] | undefined;
+        if (rangeArgs && rangeArgs[0] > 0 && rangeArgs[0] >= totalCount) {
+          return { data: null, count: null, error: { code: "PGRST103" } };
+        }
+        return {
+          data: listData,
+          count: totalCount,
+          error,
+        };
+      });
       listBuilders.push(builder);
       return builder;
     });
@@ -234,10 +238,9 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       expect(screen.getByText("Arsip")).toBeDefined();
     });
 
-    it("re-clamps out-of-range page query to the last valid page", async () => {
-      const mockSupabase = setupMockSupabase([], {
+    it("re-clamps out-of-range page query via pre-count before hitting PGRST103", async () => {
+      const mockSupabase = setupMockSupabase([mockNewsItems[0]], {
         count: 12,
-        secondPageData: [mockNewsItems[0]],
         metaRows: Array.from({ length: 12 }, () => ({
           status: "terbit",
           tanggal_terbit: "2026-01-10",
@@ -248,9 +251,8 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       const jsx = await BeritaPage({ searchParams });
       render(jsx);
 
-      expect(mockSupabase.listBuilders).toHaveLength(2);
-      expect(mockSupabase.listBuilders[0].range).toHaveBeenCalledWith(882, 890);
-      expect(mockSupabase.listBuilders[1].range).toHaveBeenCalledWith(9, 17);
+      expect(mockSupabase.listBuilders).toHaveLength(1);
+      expect(mockSupabase.listBuilders[0].range).toHaveBeenCalledWith(9, 17);
       expect(screen.getByText("Prestasi Juara 1 Tahfidz Tingkat Kabupaten")).toBeDefined();
     });
   });

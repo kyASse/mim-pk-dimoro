@@ -84,54 +84,79 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
       ? getDateRangeForPeriod(state.tahun, state.bulan)
       : undefined;
 
-  const fetchPaginatedBerita = async (from: number, to: number) => {
-    let queryBuilder = supabase
-      .from("berita")
-      .select(
-        "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status",
-        { count: "exact" }
-      )
-      .eq("status", targetStatus);
+  const applyBeritaFilters = <T extends {
+    eq: (column: string, value: string) => T;
+    gte: (column: string, value: string) => T;
+    lte: (column: string, value: string) => T;
+    ilike: (column: string, value: string) => T;
+  }>(
+    queryBuilder: T
+  ): T => {
+    let filtered = queryBuilder.eq("status", targetStatus);
 
     if (periodRange) {
-      queryBuilder = queryBuilder
+      filtered = filtered
         .gte("tanggal_terbit", periodRange.startDate)
         .lte("tanggal_terbit", periodRange.endDate);
     }
 
     if (state.q) {
-      queryBuilder = queryBuilder.ilike("judul", `%${state.q}%`);
+      filtered = filtered.ilike("judul", `%${state.q}%`);
     }
 
-    return queryBuilder
+    return filtered;
+  };
+
+  const fetchPaginatedBerita = async (from: number, to: number) => {
+    const baseQuery = applyBeritaFilters(
+      supabase
+        .from("berita")
+        .select(
+          "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status",
+          { count: "exact" }
+        )
+    );
+
+    return baseQuery
       .order("tanggal_terbit", { ascending: false })
       .order("id", { ascending: false })
       .range(from, to);
   };
 
-  const initialBounds = clampPage(
-    state.page,
-    Math.max(state.page * BERITA_PAGE_SIZE, BERITA_PAGE_SIZE),
-    BERITA_PAGE_SIZE
-  );
+  let rawNews: PublicBeritaRow[] = [];
+  let pagination = clampPage(1, 0, BERITA_PAGE_SIZE);
 
-  const initialResult = await fetchPaginatedBerita(initialBounds.from, initialBounds.to);
-  if (initialResult.error) {
-    console.error("Error fetching news:", initialResult.error);
-  }
+  if (state.page > 1) {
+    // Pre-count before .range() to avoid PostgREST PGRST103 (HTTP 416) when page exceeds total rows
+    const { count: headCount, error: countError } = await applyBeritaFilters(
+      supabase.from("berita").select("id", { count: "exact", head: true })
+    );
 
-  let rawNews = (initialResult.data ?? []) as PublicBeritaRow[];
-  const totalCount =
-    typeof initialResult.count === "number" ? initialResult.count : rawNews.length;
-  const pagination = clampPage(state.page, totalCount, BERITA_PAGE_SIZE);
-
-  if (totalCount > 0 && state.page > pagination.totalPages) {
-    const clampedResult = await fetchPaginatedBerita(pagination.from, pagination.to);
-    if (clampedResult.error) {
-      console.error("Error re-fetching clamped news page:", clampedResult.error);
-    } else {
-      rawNews = (clampedResult.data ?? []) as PublicBeritaRow[];
+    if (countError) {
+      console.error("Error counting berita:", countError);
     }
+
+    const totalCount = typeof headCount === "number" ? headCount : 0;
+    pagination = clampPage(state.page, totalCount, BERITA_PAGE_SIZE);
+
+    if (totalCount > 0) {
+      const pageResult = await fetchPaginatedBerita(pagination.from, pagination.to);
+      if (pageResult.error) {
+        console.error("Error fetching news:", pageResult.error);
+      } else {
+        rawNews = (pageResult.data ?? []) as PublicBeritaRow[];
+      }
+    }
+  } else {
+    const initialResult = await fetchPaginatedBerita(0, BERITA_PAGE_SIZE - 1);
+    if (initialResult.error) {
+      console.error("Error fetching news:", initialResult.error);
+    } else {
+      rawNews = (initialResult.data ?? []) as PublicBeritaRow[];
+    }
+    const totalCount =
+      typeof initialResult.count === "number" ? initialResult.count : rawNews.length;
+    pagination = clampPage(1, totalCount, BERITA_PAGE_SIZE);
   }
 
   const effectiveState = { ...state, page: pagination.page };
