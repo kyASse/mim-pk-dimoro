@@ -2,12 +2,22 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Maximize2, Tag } from 'lucide-react';
+import { Maximize2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import EditImageButton from '@/app/admin/galeri/EditImageButton';
 import DeleteImageButton from '@/app/admin/galeri/DeleteImageButton';
+import {
+  DEFAULT_KATEGORI_BY_MODUL,
+  KATEGORI_COLOR_TOKENS,
+} from '@/lib/constants/kategori';
+import {
+  getKategoriBadgeClasses,
+  slugifyKategori,
+  sortKategoriItems,
+  type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 import { cn } from '@/lib/utils';
 
 export interface GaleriItem {
@@ -20,29 +30,50 @@ export interface GaleriItem {
 
 interface GaleriCardProps {
   item: GaleriItem;
+  categories?: MasterKategoriRecord[];
+  onCategoriesChange?: (next: MasterKategoriRecord[]) => void;
   onPreview: (item: GaleriItem) => void;
   onUpdated?: () => void;
 }
 
-export function getCategoryBadgeClass(kategori: string | null) {
-  switch (kategori) {
-    case 'Kegiatan Belajar':
-      return 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30';
-    case 'Ibadah':
-      return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
-    case 'Acara Khusus':
-      return 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30';
-    case 'Seni & Kreativitas':
-      return 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/30';
-    case 'Bermain':
-      return 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/30';
-    default:
-      return 'bg-primary/10 text-primary border-primary/30';
-  }
+export function buildDefaultGaleriCategories(): MasterKategoriRecord[] {
+  return sortKategoriItems(
+    DEFAULT_KATEGORI_BY_MODUL.galeri.map((item) => {
+      const slug = slugifyKategori(item.nama);
+      return {
+        id: `default-galeri-${slug}`,
+        modul: 'galeri' as const,
+        nama: item.nama,
+        slug,
+        warna: KATEGORI_COLOR_TOKENS[item.color_token].dotColor,
+        color_token: item.color_token,
+        urutan: item.urutan,
+        is_active: true,
+      };
+    }),
+  );
 }
 
-export default function GaleriCard({ item, onPreview, onUpdated }: GaleriCardProps) {
-  const badgeClass = getCategoryBadgeClass(item.kategori);
+const DEFAULT_GALERI_CATEGORIES = buildDefaultGaleriCategories();
+
+export function getCategoryBadgeClass(
+  kategori: string | null,
+  categories?: MasterKategoriRecord[],
+): string {
+  return getKategoriBadgeClasses(kategori, categories);
+}
+
+export default function GaleriCard({
+  item,
+  categories,
+  onCategoriesChange,
+  onPreview,
+  onUpdated,
+}: GaleriCardProps) {
+  const badgeClass = getCategoryBadgeClass(
+    item.kategori,
+    categories ?? DEFAULT_GALERI_CATEGORIES,
+  );
 
   return (
     <Card className="group overflow-hidden border border-border/80 bg-card shadow-xs hover:shadow-md hover:border-primary/40 transition-all flex flex-col">
@@ -117,6 +148,8 @@ export default function GaleriCard({ item, onPreview, onUpdated }: GaleriCardPro
               imageUrl={item.image_url}
               keterangan={item.keterangan}
               kategori={item.kategori}
+              categories={categories}
+              onCategoriesChange={onCategoriesChange}
               onUpdated={onUpdated}
             />
             <DeleteImageButton galeriId={item.id} imageUrl={item.image_url} />
