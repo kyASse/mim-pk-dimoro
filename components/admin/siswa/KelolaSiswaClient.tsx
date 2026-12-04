@@ -35,6 +35,12 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { createSiswaAction } from "@/app/admin/siswa/actions";
+import {
+  formatRombelOptionLabel,
+  hasMultipleTahunAjaran,
+  isRombelActive,
+  sortRombels,
+} from "@/lib/utils/rombel";
 import SiswaTable, { SiswaItem } from "./SiswaTable";
 import MasterRombelGrid, { RombelItem } from "./MasterRombelGrid";
 import ImportPendaftarList, { AcceptedApplicant } from "./ImportPendaftarList";
@@ -59,11 +65,14 @@ export default function KelolaSiswaClient({
   const [newRombelId, setNewRombelId] = useState("");
   const [isPending, startTransition] = useTransition();
 
+  const activeRombels = sortRombels(rombels.filter(isRombelActive));
+  const showTahunAjaran = hasMultipleTahunAjaran(activeRombels);
+
   // Metrics
   const totalSiswa = siswaList.length;
   const linkedCount = siswaList.filter((s) => Boolean(s.profile_orang_tua_id)).length;
   const unlinkedCount = totalSiswa - linkedCount;
-  const totalRombel = rombels.length;
+  const totalRombel = activeRombels.length;
 
   const handleAddSiswa = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,8 +96,8 @@ export default function KelolaSiswaClient({
         } else {
           toast.error(res.message || "Gagal menambahkan siswa");
         }
-      } catch (err: any) {
-        toast.error(err?.message || "Terjadi kesalahan");
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
       }
     });
   };
@@ -180,9 +189,9 @@ export default function KelolaSiswaClient({
                       <SelectItem value="NONE">
                         <em>Belum Ditentukan</em>
                       </SelectItem>
-                      {rombels.map((r) => (
+                      {activeRombels.map((r) => (
                         <SelectItem key={r.id} value={r.id}>
-                          {r.nama}
+                          {formatRombelOptionLabel(r, showTahunAjaran)}
                         </SelectItem>
                       ))}
                     </SelectContent>

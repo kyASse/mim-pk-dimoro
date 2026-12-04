@@ -4,15 +4,11 @@ import { useState, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { 
   Search, 
-  Filter, 
   UserCheck, 
   UserX, 
   Trash2, 
-  GraduationCap, 
   Calendar, 
-  MoreHorizontal,
   Link as LinkIcon,
-  Loader2,
   Users
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -38,6 +34,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { assignSiswaRombelAction, deleteSiswaAction } from "@/app/admin/siswa/actions";
+import {
+  countSiswaInRombel,
+  formatRombelOptionLabel,
+  hasMultipleTahunAjaran,
+  isRombelActive,
+  resolveActiveRombelId,
+  sortRombels,
+  type RombelOption,
+} from "@/lib/utils/rombel";
 import LinkParentModal, { SiswaLinkProps } from "./LinkParentModal";
 import SiswaMobileCard from "./SiswaMobileCard";
 
@@ -62,7 +67,7 @@ export interface SiswaItem {
 
 interface SiswaTableProps {
   siswaList: SiswaItem[];
-  rombels: Array<{ id: string; nama: string }>;
+  rombels: RombelOption[];
 }
 
 export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
@@ -74,7 +79,32 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
+  const activeRombels = useMemo(
+    () => sortRombels(rombels.filter(isRombelActive)),
+    [rombels]
+  );
+
+  const showTahunAjaran = useMemo(
+    () => hasMultipleTahunAjaran(rombels),
+    [rombels]
+  );
+
+  const filterRombelOptions = useMemo(
+    () =>
+      sortRombels(
+        rombels.filter(
+          (r) => isRombelActive(r) || countSiswaInRombel(r, siswaList, rombels) > 0
+        )
+      ),
+    [rombels, siswaList]
+  );
+
   const filteredSiswa = useMemo(() => {
+    const filterTarget =
+      filterRombel === "ALL"
+        ? undefined
+        : rombels.find((r) => r.id === filterRombel);
+
     return siswaList.filter((s) => {
       // Search
       const matchSearch =
@@ -89,7 +119,11 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
       const matchRombel =
         filterRombel === "ALL" ||
         s.rombel_id === filterRombel ||
-        s.kelompok === filterRombel;
+        (!s.rombel_id &&
+          (resolveActiveRombelId(s, rombels) === filterRombel ||
+            (filterTarget !== undefined &&
+              resolveActiveRombelId(s, rombels) === "NONE" &&
+              s.kelompok === filterTarget.nama)));
 
       // Parent filter
       const matchParent =
@@ -99,7 +133,7 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
 
       return matchSearch && matchRombel && matchParent;
     });
-  }, [siswaList, search, filterRombel, filterParentStatus]);
+  }, [siswaList, rombels, search, filterRombel, filterParentStatus]);
 
   const handleRombelChange = (siswaId: string, rombelId: string) => {
     startTransition(async () => {
@@ -112,8 +146,8 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
         } else {
           toast.error(res.message || "Gagal memperbarui rombel");
         }
-      } catch (err: any) {
-        toast.error(err?.message || "Terjadi kesalahan");
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
       }
     });
   };
@@ -128,8 +162,8 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
         } else {
           toast.error(res.message || "Gagal menghapus siswa");
         }
-      } catch (err: any) {
-        toast.error(err?.message || "Terjadi kesalahan");
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
       }
     });
   };
@@ -161,14 +195,17 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
         <div className="grid grid-cols-1 sm:flex items-center gap-2 w-full sm:w-auto">
           {/* Rombel Filter */}
           <Select value={filterRombel} onValueChange={setFilterRombel}>
-            <SelectTrigger className="w-full sm:w-auto sm:min-w-[130px] h-10 text-sm sm:h-9 sm:text-xs bg-background">
+            <SelectTrigger
+              aria-label="Filter Rombel"
+              className="w-full sm:w-auto sm:min-w-[150px] h-10 text-sm sm:h-9 sm:text-xs bg-background"
+            >
               <SelectValue placeholder="Semua Rombel" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">Semua Rombel</SelectItem>
-              {rombels.map((r) => (
+              {filterRombelOptions.map((r) => (
                 <SelectItem key={r.id} value={r.id}>
-                  {r.nama}
+                  {formatRombelOptionLabel(r, showTahunAjaran)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -233,10 +270,15 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
                     .join("")
                     .toUpperCase();
 
-                  const activeRombelId =
-                    siswa.rombel_id ||
-                    rombels.find((r) => r.nama === siswa.kelompok)?.id ||
-                    "NONE";
+                  const activeRombelId = resolveActiveRombelId(siswa, rombels);
+                  const matchedRombel =
+                    activeRombelId !== "NONE"
+                      ? rombels.find((r) => r.id === activeRombelId)
+                      : undefined;
+                  const archivedAssignedRombel =
+                    matchedRombel && !isRombelActive(matchedRombel)
+                      ? matchedRombel
+                      : null;
 
                   return (
                     <tr
@@ -280,16 +322,31 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
                           }
                           disabled={isPending}
                         >
-                          <SelectTrigger className="w-[140px] text-xs h-8 bg-background">
+                          <SelectTrigger
+                            aria-label={`Pilih Rombel ${siswa.nama_lengkap}`}
+                            className="w-[175px] text-xs h-8 bg-background"
+                          >
                             <SelectValue placeholder="Pilih Rombel" />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="NONE">
                               <em>Belum Ditetapkan</em>
                             </SelectItem>
-                            {rombels.map((r) => (
+                            {archivedAssignedRombel && (
+                              <SelectItem
+                                key={archivedAssignedRombel.id}
+                                value={archivedAssignedRombel.id}
+                                disabled
+                              >
+                                {formatRombelOptionLabel(
+                                  archivedAssignedRombel,
+                                  showTahunAjaran
+                                )}
+                              </SelectItem>
+                            )}
+                            {activeRombels.map((r) => (
                               <SelectItem key={r.id} value={r.id}>
-                                {r.nama}
+                                {formatRombelOptionLabel(r, showTahunAjaran)}
                               </SelectItem>
                             ))}
                           </SelectContent>

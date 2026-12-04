@@ -29,11 +29,19 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  formatRombelOptionLabel,
+  hasMultipleTahunAjaran,
+  isRombelActive,
+  resolveActiveRombelId,
+  sortRombels,
+  type RombelOption,
+} from "@/lib/utils/rombel";
 import { SiswaItem } from "./SiswaTable";
 
 interface SiswaMobileCardProps {
   siswa: SiswaItem;
-  rombels: Array<{ id: string; nama: string }>;
+  rombels: RombelOption[];
   onOpenLinkModal: (siswa: SiswaItem) => void;
   onRombelChange: (siswaId: string, rombelId: string) => void;
   onDelete: (siswaId: string, nama: string) => void;
@@ -56,10 +64,15 @@ export default function SiswaMobileCard({
     .join("")
     .toUpperCase();
 
-  const activeRombelId =
-    siswa.rombel_id ||
-    rombels.find((r) => r.nama === siswa.kelompok)?.id ||
-    "NONE";
+  const activeRombels = sortRombels(rombels.filter(isRombelActive));
+  const showTahunAjaran = hasMultipleTahunAjaran(rombels);
+  const activeRombelId = resolveActiveRombelId(siswa, rombels);
+  const matchedRombel =
+    activeRombelId !== "NONE"
+      ? rombels.find((r) => r.id === activeRombelId)
+      : undefined;
+  const archivedAssignedRombel =
+    matchedRombel && !isRombelActive(matchedRombel) ? matchedRombel : null;
 
   return (
     <Card className="border-border shadow-sm hover:shadow-md transition-shadow overflow-hidden">
@@ -133,16 +146,28 @@ export default function SiswaMobileCard({
               onValueChange={(val) => onRombelChange(siswa.id, val)}
               disabled={isPending}
             >
-              <SelectTrigger className="w-full h-10 text-sm bg-background border-border">
+              <SelectTrigger
+                aria-label={`Pilih Rombel ${siswa.nama_lengkap}`}
+                className="w-full h-10 text-sm bg-background border-border"
+              >
                 <SelectValue placeholder="Pilih Rombel" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="NONE">
                   <em>Belum Ditetapkan</em>
                 </SelectItem>
-                {rombels.map((r) => (
+                {archivedAssignedRombel && (
+                  <SelectItem
+                    key={archivedAssignedRombel.id}
+                    value={archivedAssignedRombel.id}
+                    disabled
+                  >
+                    {formatRombelOptionLabel(archivedAssignedRombel, showTahunAjaran)}
+                  </SelectItem>
+                )}
+                {activeRombels.map((r) => (
                   <SelectItem key={r.id} value={r.id}>
-                    {r.nama}
+                    {formatRombelOptionLabel(r, showTahunAjaran)}
                   </SelectItem>
                 ))}
               </SelectContent>
