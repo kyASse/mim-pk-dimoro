@@ -31,6 +31,30 @@ import {
   RombelItem,
   RawAuditLog,
 } from "@/lib/utils/dashboard-stats";
+import { countSiswaInRombel, sortRombels } from "@/lib/utils/rombel";
+
+interface DashboardRombelRow {
+  id: string;
+  nama: string;
+  tingkat: number;
+  tahun_ajaran?: string;
+  kapasitas?: number | null;
+  wali_kelas_nama?: string | null;
+  is_active?: boolean;
+  urutan?: number;
+}
+
+interface DashboardSiswaRow {
+  id: string;
+  nama_lengkap: string;
+  rombel_id: string | null;
+  kelompok: string | null;
+}
+
+interface DashboardPesanRow {
+  id: string | number;
+  status: string | null;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -71,11 +95,13 @@ export default async function AdminDashboard() {
       .from('pendaftar')
       .select('id, jenis_kelamin, status_pendaftaran, created_at, nama_lengkap'),
 
-    // Master Rombel (1A - 6B)
+    // Master Rombel Aktif
     supabase
       .from('rombel')
-      .select('id, nama, tingkat, kapasitas, wali_kelas_nama')
+      .select('id, nama, tingkat, tahun_ajaran, kapasitas, wali_kelas_nama, is_active, urutan')
+      .eq('is_active', true)
       .order('tingkat', { ascending: true })
+      .order('urutan', { ascending: true })
       .order('nama', { ascending: true }),
 
     // Data Siswa Aktif
@@ -106,33 +132,28 @@ export default async function AdminDashboard() {
 
   const rawNews = recentNewsRes.data || [];
   const rawPendaftar = pendaftarRes.data || [];
-  const rawRombels = rombelRes.data || [];
-  const rawSiswa = siswaRes.data || [];
-  const rawPesan = pesanRes.data || [];
+  const rawRombels = sortRombels((rombelRes.data || []) as DashboardRombelRow[]);
+  const rawSiswa = (siswaRes.data || []) as DashboardSiswaRow[];
+  const rawPesan = (pesanRes.data || []) as DashboardPesanRow[];
   const rawAuditLogs = (auditLogsRes.data || []) as unknown as RawAuditLog[];
 
   // 3. Compute Aggregated Metrics
   const ppdbStats = calculatePPDBDemographics(rawPendaftar);
   const dailyTrends = calculateDailyRegistrationTrends(rawPendaftar, 14);
 
-  const rombelItems: RombelItem[] = rawRombels.map((r: any) => {
-    const siswaCount = rawSiswa.filter(
-      (s: any) => s.rombel_id === r.id || s.kelompok === r.nama
-    ).length;
-    return {
-      id: r.id,
-      nama: r.nama,
-      tingkat: r.tingkat,
-      kapasitas: r.kapasitas || 28,
-      wali_kelas_nama: r.wali_kelas_nama,
-      siswaCount,
-    };
-  });
+  const rombelItems: RombelItem[] = rawRombels.map((r) => ({
+    id: r.id,
+    nama: r.nama,
+    tingkat: r.tingkat,
+    kapasitas: r.kapasitas || 28,
+    wali_kelas_nama: r.wali_kelas_nama,
+    siswaCount: countSiswaInRombel(r, rawSiswa, rawRombels),
+  }));
 
   const rombelSummary = calculateRombelSummary(rombelItems);
   const attendanceSummary = calculateAttendanceSummary(rombelSummary.totalSiswa);
 
-  const pesanBelumDibalas = rawPesan.filter((p: any) => p.status === 'belum_dibaca').length;
+  const pesanBelumDibalas = rawPesan.filter((p) => p.status === 'belum_dibaca').length;
   const totalPesan = rawPesan.length;
 
   const formattedAuditActivities = rawAuditLogs.map(formatAuditLogActivity);
