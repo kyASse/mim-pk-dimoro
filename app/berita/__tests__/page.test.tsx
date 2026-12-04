@@ -288,15 +288,21 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       expect(hiddenPage).toBeNull();
     });
 
-    it("populates default input value with search query", async () => {
+    it("populates default input value with search query and resets DOM value when query clears", async () => {
       setupMockSupabase([mockNewsItems[0]]);
 
-      const searchParams = Promise.resolve({ q: "Tahfidz" });
-      const jsx = await BeritaPage({ searchParams });
-      render(jsx);
+      const jsxWithQuery = await BeritaPage({ searchParams: Promise.resolve({ q: "Tahfidz" }) });
+      const { rerender } = render(jsxWithQuery);
 
       const searchInput = screen.getByPlaceholderText(/Cari berita atau kegiatan/i) as HTMLInputElement;
       expect(searchInput.value).toBe("Tahfidz");
+
+      setupMockSupabase(mockNewsItems);
+      const jsxCleared = await BeritaPage({ searchParams: Promise.resolve({}) });
+      rerender(jsxCleared);
+
+      const clearedInput = screen.getByPlaceholderText(/Cari berita atau kegiatan/i) as HTMLInputElement;
+      expect(clearedInput.value).toBe("");
     });
   });
 
@@ -310,6 +316,19 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
 
       expect(screen.getByText("Belum Ada Berita")).toBeDefined();
       expect(screen.getByText(/Belum ada artikel atau berita yang dipublikasikan saat ini/i)).toBeDefined();
+    });
+
+    it("displays month and year in archive empty state when bulan filter is active", async () => {
+      setupMockSupabase([], {
+        metaRows: [{ status: "arsip", tanggal_terbit: "2025-01-10" }],
+      });
+
+      const searchParams = Promise.resolve({ tab: "arsip", tahun: "2025", bulan: "2" });
+      const jsx = await BeritaPage({ searchParams });
+      render(jsx);
+
+      expect(screen.getByText("Belum Ada Arsip Berita")).toBeDefined();
+      expect(screen.getByText(/untuk periode Februari 2025\./i)).toBeDefined();
     });
 
     it("displays clean not found empty state with reset button when search query has no match", async () => {

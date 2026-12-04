@@ -4,6 +4,7 @@ import {
   BERITA_PAGE_SIZE,
   normalizeBeritaStatus,
   getBeritaStatusLabel,
+  getIndonesianMonthLabel,
   parseBeritaSearchParams,
   getDateRangeForPeriod,
   buildArchiveYearStats,
@@ -37,6 +38,14 @@ describe('berita-archive utilities', () => {
       expect(getBeritaStatusLabel('archived')).toBe('Diarsipkan');
       expect(getBeritaStatusLabel('draft')).toBe('Draft');
       expect(getBeritaStatusLabel(null)).toBe('Draft');
+    });
+
+    it('returns Indonesian month label for valid 1..12 month and undefined otherwise', () => {
+      expect(getIndonesianMonthLabel(1)).toBe('Januari');
+      expect(getIndonesianMonthLabel(2)).toBe('Februari');
+      expect(getIndonesianMonthLabel(12)).toBe('Desember');
+      expect(getIndonesianMonthLabel(0)).toBeUndefined();
+      expect(getIndonesianMonthLabel(13)).toBeUndefined();
     });
   });
 

@@ -59,7 +59,7 @@ export default function NewsCard({ item, index, isArchived = false }: NewsCardPr
                         <div className="absolute top-3 left-3">
                             <Badge
                                 variant="secondary"
-                                className="inline-flex items-center gap-1 rounded-full bg-background/90 backdrop-blur-xs text-foreground border border-border/70 px-2.5 py-0.5 text-[11px] font-semibold shadow-xs"
+                                className="inline-flex items-center gap-1 rounded-full bg-background/90 backdrop-blur-sm text-foreground border border-border/70 px-2.5 py-0.5 text-[11px] font-semibold shadow-sm"
                             >
                                 <Archive className="w-3 h-3 text-muted-foreground" />
                                 <span>Arsip</span>

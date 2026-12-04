@@ -240,6 +240,11 @@ describe('Admin Berita Server Actions', () => {
       expect(mockAdminSupabase.storage.from).toHaveBeenCalledWith('konten-publik');
       expect(mockRemove).toHaveBeenCalledWith(['berita/sample.jpg']);
       expect(mockDeleteEq).toHaveBeenCalledWith('id', 1);
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/berita');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin');
+      expect(revalidatePath).toHaveBeenCalledWith('/berita');
+      expect(revalidatePath).toHaveBeenCalledWith('/');
+      expect(revalidatePath).toHaveBeenCalledWith('/berita/1');
     });
   });
 

@@ -35,7 +35,7 @@ import { toast } from "sonner";
 import { createBeritaAction } from "@/app/admin/berita/actions";
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Upload, Image as ImageIcon, X, Calendar, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, Upload, Image as ImageIcon, X, Calendar, Save } from "lucide-react";
 import Image from "next/image";
 import RichTextEditor from "@/components/admin/berita/RichTextEditor";
 import { compressImageToWebP } from "@/lib/utils/image-compression";

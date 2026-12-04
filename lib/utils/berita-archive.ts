@@ -125,6 +125,14 @@ export function getBeritaStatusLabel(status?: string | null): string {
 }
 
 /**
+ * Returns the Indonesian month label for a 1-based month number (1..12).
+ */
+export function getIndonesianMonthLabel(bulan: number): string | undefined {
+  if (!Number.isInteger(bulan) || bulan < 1 || bulan > 12) return undefined;
+  return BULAN_INDONESIA[bulan - 1];
+}
+
+/**
  * Parses and validates URL searchParams for the public `/berita` page.
  */
 export function parseBeritaSearchParams(params: RawBeritaSearchParams): BeritaQueryState {

@@ -15,6 +15,7 @@ import {
   buildBeritaUrl,
   clampPage,
   getDateRangeForPeriod,
+  getIndonesianMonthLabel,
   normalizeBeritaStatus,
   parseBeritaSearchParams,
   type RawBeritaSearchParams,
@@ -148,6 +149,14 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
   }
 
   const effectiveState = { ...state, page: pagination.page };
+  const archiveMonthLabel =
+    state.bulan !== undefined ? getIndonesianMonthLabel(state.bulan) : undefined;
+  const archivePeriodLabel =
+    state.tahun !== undefined
+      ? archiveMonthLabel
+        ? `${archiveMonthLabel} ${state.tahun}`
+        : String(state.tahun)
+      : undefined;
 
   return (
     <div className="min-h-screen bg-background">
@@ -176,6 +185,7 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                key={state.q}
                 type="search"
                 name="q"
                 defaultValue={state.q}
@@ -218,8 +228,8 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
               {state.q
                 ? `Tidak ditemukan berita dengan kata kunci "${state.q}". Coba gunakan kata kunci lain atau bersihkan pencarian.`
                 : state.tab === "arsip"
-                  ? state.tahun !== undefined
-                    ? `Belum ada berita yang diarsipkan untuk periode ${state.tahun}.`
+                  ? archivePeriodLabel
+                    ? `Belum ada berita yang diarsipkan untuk periode ${archivePeriodLabel}.`
                     : "Belum ada berita yang dipindahkan ke arsip saat ini."
                   : "Belum ada artikel atau berita yang dipublikasikan saat ini. Silakan kunjungi kembali nanti."}
             </p>

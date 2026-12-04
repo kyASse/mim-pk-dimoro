@@ -73,6 +73,12 @@ describe('AdminDashboard Page Server Component', () => {
                 status: 'terbit',
                 created_at: '2026-08-25T10:00:00Z',
               },
+              {
+                id: 'b-2',
+                judul: 'Dokumentasi Wisuda 2025',
+                status: 'arsip',
+                created_at: '2025-06-20T10:00:00Z',
+              },
             ],
           }),
         };
@@ -185,6 +191,8 @@ describe('AdminDashboard Page Server Component', () => {
     // Verify News and Quick Access
     expect(screen.getByText('Pembaruan Berita Terkini')).toBeInTheDocument();
     expect(screen.getByText('Prestasi Juara 1 Tahfidz')).toBeInTheDocument();
+    expect(screen.getByText('Dokumentasi Wisuda 2025')).toBeInTheDocument();
+    expect(screen.getByText('Diarsipkan')).toBeInTheDocument();
     expect(screen.getByText('Akses Cepat')).toBeInTheDocument();
 
     // Verify Audit Trail Feed
