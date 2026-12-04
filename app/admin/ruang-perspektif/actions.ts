@@ -1,6 +1,8 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAdminSession } from "@/lib/auth/guard";
+import { KATEGORI_ALLOWED_ROLES } from "@/lib/constants/kategori";
 import { StatusOpini, KategoriOpini } from "@/lib/types/ruang-perspektif";
 import { revalidatePath } from "next/cache";
 
@@ -10,6 +12,7 @@ export async function updateOpiniStatusAction(
   catatanRedaksi?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await requireAdminSession(KATEGORI_ALLOWED_ROLES);
     if (!id) return { success: false, error: "ID naskah tidak valid" };
 
     const supabase = await createAdminClient();
@@ -68,14 +71,20 @@ export async function updateOpiniContentAction(
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await requireAdminSession(KATEGORI_ALLOWED_ROLES);
     if (!id) return { success: false, error: "ID naskah tidak valid" };
+
+    const trimmedKategori = data.kategori.trim();
+    if (!trimmedKategori) {
+      return { success: false, error: "Kategori opini wajib dipilih" };
+    }
 
     const supabase = await createAdminClient();
     const { data: updated, error } = await supabase
       .from("opini_perspektif")
       .update({
         judul: data.judul,
-        kategori: data.kategori,
+        kategori: trimmedKategori,
         ringkasan: data.ringkasan,
         isi_lengkap: data.isi_lengkap,
         catatan_redaksi: data.catatan_redaksi,
@@ -106,6 +115,7 @@ export async function toggleFeaturedOpiniAction(
   isFeatured: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await requireAdminSession(KATEGORI_ALLOWED_ROLES);
     if (!id) return { success: false, error: "ID tidak valid" };
 
     const supabase = await createAdminClient();
@@ -133,6 +143,7 @@ export async function toggleFeaturedOpiniAction(
 
 export async function deleteOpiniAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
+    await requireAdminSession(KATEGORI_ALLOWED_ROLES);
     if (!id) return { success: false, error: "ID tidak valid" };
 
     const supabase = await createAdminClient();

@@ -1,16 +1,45 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import KirimOpiniPage, { metadata } from "../page";
+import { getActiveCategoryNamesByModul } from "@/lib/services/kategori";
+
+vi.mock("@/lib/services/kategori", () => ({
+  getActiveCategoryNamesByModul: vi.fn(),
+}));
 
 // Mock child form
 vi.mock("@/components/ruang-perspektif/OpiniSubmissionForm", () => ({
-  default: () => <div data-testid="mock-opini-submission-form">Form Pengiriman</div>,
+  default: ({ categories }: { categories?: string[] }) => (
+    <div
+      data-testid="mock-opini-submission-form"
+      data-categories={JSON.stringify(categories ?? [])}
+    >
+      Form Pengiriman
+    </div>
+  ),
 }));
 
 describe("Kirim Opini Page (app/ruang-perspektif/kirim/page.tsx)", () => {
-  it("renders page with submission form", () => {
-    render(<KirimOpiniPage />);
-    expect(screen.getByTestId("mock-opini-submission-form")).toBeDefined();
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders page with active categories passed to submission form", async () => {
+    const activeCategories = [
+      "Pola Asuh & Parenting",
+      "Teknologi Pendidikan",
+    ];
+    vi.mocked(getActiveCategoryNamesByModul).mockResolvedValue(activeCategories);
+
+    const jsx = await KirimOpiniPage();
+    render(jsx);
+
+    expect(getActiveCategoryNamesByModul).toHaveBeenCalledWith("ruang_perspektif");
+    const formEl = screen.getByTestId("mock-opini-submission-form");
+    expect(formEl).toBeDefined();
+    expect(formEl.getAttribute("data-categories")).toBe(
+      JSON.stringify(activeCategories),
+    );
   });
 
   it("exports correct metadata", () => {

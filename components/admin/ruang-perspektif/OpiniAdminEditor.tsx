@@ -6,11 +6,20 @@ import { updateOpiniContentAction } from "@/app/admin/ruang-perspektif/actions";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { KATEGORI_OPINI_LIST } from "@/lib/validations/ruang-perspektif";
+import DynamicCategoryCombobox from "@/components/admin/shared/DynamicCategoryCombobox";
+import type { MasterKategoriRecord } from "@/lib/utils/kategori";
 import OpiniRichTextEditor from "@/components/ruang-perspektif/OpiniRichTextEditor";
 import { toast } from "sonner";
 
-export default function OpiniAdminEditor({ opini }: { opini: OpiniPerspektif }) {
+export interface OpiniAdminEditorProps {
+  opini: OpiniPerspektif;
+  categories?: MasterKategoriRecord[];
+}
+
+export default function OpiniAdminEditor({
+  opini,
+  categories,
+}: OpiniAdminEditorProps) {
   const [judul, setJudul] = useState(opini.judul);
   const [kategori, setKategori] = useState<KategoriOpini>(opini.kategori);
   const [ringkasan, setRingkasan] = useState(opini.ringkasan);
@@ -19,10 +28,16 @@ export default function OpiniAdminEditor({ opini }: { opini: OpiniPerspektif }) 
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
+    const trimmedKategori = kategori.trim();
+    if (!trimmedKategori) {
+      toast.error("Kategori opini wajib dipilih");
+      return;
+    }
+
     setSaving(true);
     const res = await updateOpiniContentAction(opini.id, {
       judul,
-      kategori,
+      kategori: trimmedKategori,
       ringkasan,
       isi_lengkap: isiLengkap,
       catatan_redaksi: catatanRedaksi || null,
@@ -49,16 +64,16 @@ export default function OpiniAdminEditor({ opini }: { opini: OpiniPerspektif }) 
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Kategori</label>
-          <select
+          <label htmlFor="opini-kategori" className="text-xs font-semibold text-foreground">Kategori</label>
+          <DynamicCategoryCombobox
+            id="opini-kategori"
+            modul="ruang_perspektif"
             value={kategori}
-            onChange={(e) => setKategori(e.target.value as KategoriOpini)}
-            className="w-full rounded-md border border-input bg-background px-3 h-10 text-sm sm:h-8 sm:text-xs"
-          >
-            {KATEGORI_OPINI_LIST.map((k) => (
-              <option key={k} value={k}>{k}</option>
-            ))}
-          </select>
+            onChange={setKategori}
+            categories={categories}
+            disabled={saving}
+            placeholder="Pilih kategori opini..."
+          />
         </div>
 
         <div className="space-y-1.5">

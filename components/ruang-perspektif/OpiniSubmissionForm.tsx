@@ -10,12 +10,26 @@ import OpiniRichTextEditor from "./OpiniRichTextEditor";
 import { CheckCircle2, AlertCircle, Loader2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
-export default function OpiniSubmissionForm() {
+export interface OpiniSubmissionFormProps {
+  categories?: string[];
+}
+
+export default function OpiniSubmissionForm({
+  categories,
+}: OpiniSubmissionFormProps) {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isiLengkapHtml, setIsiLengkapHtml] = useState("");
   const [isiLengkapText, setIsiLengkapText] = useState("");
+
+  const cleanedCategories = (categories ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const categoryOptions =
+    cleanedCategories.length > 0
+      ? cleanedCategories
+      : [...KATEGORI_OPINI_LIST];
 
   const wordCount = isiLengkapText.trim().split(/\s+/).filter(Boolean).length;
   const isWordCountSufficient = wordCount >= 250;
@@ -198,7 +212,7 @@ export default function OpiniSubmissionForm() {
               required
               className="w-full rounded-md border border-input bg-background px-3 h-10 text-sm sm:h-8 sm:text-xs"
             >
-              {KATEGORI_OPINI_LIST.map((kat) => (
+              {categoryOptions.map((kat) => (
                 <option key={kat} value={kat}>
                   {kat}
                 </option>
