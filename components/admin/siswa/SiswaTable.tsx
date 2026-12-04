@@ -99,12 +99,12 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
     [rombels, siswaList]
   );
 
-  const filteredSiswa = useMemo(() => {
-    const filterTarget =
-      filterRombel === "ALL"
-        ? undefined
-        : rombels.find((r) => r.id === filterRombel);
+  const effectiveFilterRombel =
+    filterRombel !== "ALL" && !filterRombelOptions.some((r) => r.id === filterRombel)
+      ? "ALL"
+      : filterRombel;
 
+  const filteredSiswa = useMemo(() => {
     return siswaList.filter((s) => {
       // Search
       const matchSearch =
@@ -117,13 +117,9 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
 
       // Rombel filter
       const matchRombel =
-        filterRombel === "ALL" ||
-        s.rombel_id === filterRombel ||
-        (!s.rombel_id &&
-          (resolveActiveRombelId(s, rombels) === filterRombel ||
-            (filterTarget !== undefined &&
-              resolveActiveRombelId(s, rombels) === "NONE" &&
-              s.kelompok === filterTarget.nama)));
+        effectiveFilterRombel === "ALL" ||
+        s.rombel_id === effectiveFilterRombel ||
+        (!s.rombel_id && resolveActiveRombelId(s, rombels) === effectiveFilterRombel);
 
       // Parent filter
       const matchParent =
@@ -133,7 +129,7 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
 
       return matchSearch && matchRombel && matchParent;
     });
-  }, [siswaList, rombels, search, filterRombel, filterParentStatus]);
+  }, [siswaList, rombels, search, effectiveFilterRombel, filterParentStatus]);
 
   const handleRombelChange = (siswaId: string, rombelId: string) => {
     startTransition(async () => {
@@ -194,7 +190,7 @@ export default function SiswaTable({ siswaList, rombels }: SiswaTableProps) {
 
         <div className="grid grid-cols-1 sm:flex items-center gap-2 w-full sm:w-auto">
           {/* Rombel Filter */}
-          <Select value={filterRombel} onValueChange={setFilterRombel}>
+          <Select value={effectiveFilterRombel} onValueChange={setFilterRombel}>
             <SelectTrigger
               aria-label="Filter Rombel"
               className="w-full sm:w-auto sm:min-w-[150px] h-10 text-sm sm:h-9 sm:text-xs bg-background"

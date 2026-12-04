@@ -149,7 +149,9 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
 
   describe('updateRombelAction', () => {
     it('updates rombel fields and revalidates /admin/siswa and /admin', async () => {
-      const mockEq = vi.fn().mockResolvedValue({ error: null });
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { id: 'rombel-1' }, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
       const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
       mockSupabase.from.mockReturnValue({ update: mockUpdate });
 
@@ -174,14 +176,39 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
         urutan: 2,
       });
       expect(mockEq).toHaveBeenCalledWith('id', 'rombel-1');
+      expect(mockSelect).toHaveBeenCalledWith('id');
       expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
       expect(revalidatePath).toHaveBeenCalledWith('/admin');
     });
 
+    it('returns not-found error without revalidating when update affects zero rows', async () => {
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
+      mockSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const formData = new FormData();
+      formData.append('nama', 'Kelas 1B');
+      formData.append('tingkat', '1');
+      formData.append('tahun_ajaran', '2026/2027');
+
+      const res = await updateRombelAction('rombel-missing', formData);
+      expect(res).toEqual({
+        success: false,
+        message: 'Rombel tidak ditemukan.',
+      });
+      expect(mockSelect).toHaveBeenCalledWith('id');
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
     it('maps Postgres unique violation (23505) cleanly on update', async () => {
-      const mockEq = vi.fn().mockResolvedValue({
+      const mockMaybeSingle = vi.fn().mockResolvedValue({
+        data: null,
         error: { code: '23505', message: 'duplicate key value violates unique constraint' },
       });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
       const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
       mockSupabase.from.mockReturnValue({ update: mockUpdate });
 
@@ -211,7 +238,9 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
 
   describe('toggleArchiveRombelAction', () => {
     it('archives (is_active=false) and restores (is_active=true) a rombel and revalidates both paths', async () => {
-      const mockEq = vi.fn().mockResolvedValue({ error: null });
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { id: 'rombel-1' }, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
       const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
       mockSupabase.from.mockReturnValue({ update: mockUpdate });
 
@@ -221,6 +250,7 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
       expect(mockSupabase.from).toHaveBeenCalledWith('rombel');
       expect(mockUpdate).toHaveBeenCalledWith({ is_active: false });
       expect(mockEq).toHaveBeenCalledWith('id', 'rombel-1');
+      expect(mockSelect).toHaveBeenCalledWith('id');
       expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
       expect(revalidatePath).toHaveBeenCalledWith('/admin');
 
@@ -229,8 +259,25 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
       expect(restoreRes.success).toBe(true);
       expect(mockUpdate).toHaveBeenCalledWith({ is_active: true });
       expect(mockEq).toHaveBeenCalledWith('id', 'rombel-1');
+      expect(mockSelect).toHaveBeenCalledWith('id');
       expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
       expect(revalidatePath).toHaveBeenCalledWith('/admin');
+    });
+
+    it('returns not-found error without revalidating when archive toggle affects zero rows', async () => {
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
+      mockSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const res = await toggleArchiveRombelAction('rombel-missing', false);
+      expect(res).toEqual({
+        success: false,
+        message: 'Rombel tidak ditemukan.',
+      });
+      expect(mockSelect).toHaveBeenCalledWith('id');
+      expect(revalidatePath).not.toHaveBeenCalled();
     });
 
     it('rejects empty rombelId and unauthorized session without querying DB', async () => {
@@ -313,6 +360,24 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
   });
 
   describe('assignSiswaRombelAction & archive guards', () => {
+    it('rejects blank siswaId with Zod validation without calling Supabase', async () => {
+      const emptyRes = await assignSiswaRombelAction('', 'rombel-1');
+      expect(emptyRes).toEqual({
+        success: false,
+        message: 'ID siswa tidak valid.',
+      });
+
+      const whitespaceRes = await assignSiswaRombelAction('   ', null);
+      expect(whitespaceRes).toEqual({
+        success: false,
+        message: 'ID siswa tidak valid.',
+      });
+
+      expect(requireAdminSession).toHaveBeenCalledTimes(2);
+      expect(mockSupabase.from).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
     it('rejects assigning a student to an archived rombel (is_active: false)', async () => {
       const mockSiswaUpdate = vi.fn();
       mockSupabase.from.mockImplementation((table: string) => {

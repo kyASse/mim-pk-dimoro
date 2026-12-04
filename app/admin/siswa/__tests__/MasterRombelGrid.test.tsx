@@ -296,4 +296,39 @@ describe('MasterRombelGrid Component', () => {
     expect(toast.success).toHaveBeenCalled();
     expect(mockRefresh).toHaveBeenCalled();
   });
+
+  it('prevents dismissing RombelFormDialog with Escape while createRombelAction is pending', async () => {
+    let resolveCreate!: (value: { success: boolean; message?: string }) => void;
+    vi.mocked(createRombelAction).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+
+    render(<MasterRombelGrid rombels={mockRombels} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /\+ tambah rombel/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.change(within(dialog).getByLabelText(/nama rombel/i), {
+      target: { value: 'Kelas 4A' },
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /simpan rombel/i }));
+
+    await waitFor(() => {
+      expect(createRombelAction).toHaveBeenCalledTimes(1);
+    });
+
+    // While pending, pressing Escape must not dismiss the dialog
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+
+    // Once resolved, the dialog closes normally
+    resolveCreate({ success: true });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
 });

@@ -5,6 +5,7 @@ import {
   updateRombelSchema,
   toggleArchiveRombelSchema,
   deleteRombelSchema,
+  assignSiswaRombelSchema,
   parseRombelFormData,
 } from '../rombel';
 
@@ -87,5 +88,37 @@ describe('rombelFormSchema & parseRombelFormData', () => {
       expect(result.data.urutan).toBe(0);
       expect(result.data.wali_kelas_nama).toBeNull();
     }
+  });
+
+  it('validates assignSiswaRombelSchema for valid, nullable, and blank inputs', () => {
+    const valid = assignSiswaRombelSchema.safeParse({
+      siswaId: '  siswa-1  ',
+      rombelId: '  rombel-1  ',
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data).toEqual({ siswaId: 'siswa-1', rombelId: 'rombel-1' });
+    }
+
+    const unassign = assignSiswaRombelSchema.safeParse({
+      siswaId: 'siswa-1',
+      rombelId: null,
+    });
+    expect(unassign.success).toBe(true);
+    if (unassign.success) {
+      expect(unassign.data).toEqual({ siswaId: 'siswa-1', rombelId: null });
+    }
+
+    const blankSiswa = assignSiswaRombelSchema.safeParse({
+      siswaId: '   ',
+      rombelId: 'rombel-1',
+    });
+    expect(blankSiswa.success).toBe(false);
+    if (!blankSiswa.success) {
+      expect(blankSiswa.error.issues[0]?.message).toBe('ID siswa tidak valid.');
+    }
+
+    expect(assignSiswaRombelSchema.safeParse({ siswaId: '', rombelId: null }).success).toBe(false);
+    expect(assignSiswaRombelSchema.safeParse({ siswaId: 'siswa-1', rombelId: '   ' }).success).toBe(false);
   });
 });

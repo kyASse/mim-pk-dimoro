@@ -79,6 +79,11 @@ export const deleteRombelSchema = z.object({
   rombelId: z.string().trim().min(1, 'ID rombel tidak valid.'),
 });
 
+export const assignSiswaRombelSchema = z.object({
+  siswaId: z.string().trim().min(1, 'ID siswa tidak valid.'),
+  rombelId: z.string().trim().min(1).nullable(),
+});
+
 export type RombelFormInput = z.infer<typeof rombelFormSchema>;
 
 export function parseRombelFormData(

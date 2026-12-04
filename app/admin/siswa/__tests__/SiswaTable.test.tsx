@@ -193,4 +193,58 @@ describe('SiswaTable Component', () => {
     expect(screen.getAllByText('Budi Angkatan 2026').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Citra Legacy').length).toBeGreaterThanOrEqual(1);
   });
+
+  it('resets filterRombel back to ALL when the last student leaves a selected archived rombel', () => {
+    const rombelsWithArchived = [
+      { id: 'rombel-1a', nama: 'Kelas 1A', is_active: true, tingkat: 1, urutan: 1 },
+      { id: 'rombel-3a', nama: 'Kelas 3A', is_active: true, tingkat: 3, urutan: 1 },
+      { id: 'rombel-arsip', nama: 'Kelas 1 Lama', is_active: false, tingkat: 1, urutan: 2 },
+    ];
+
+    const initialSiswa = [
+      ...mockSiswaList,
+      {
+        id: 'siswa-arsip',
+        nama_lengkap: 'Zaid Arsip',
+        tanggal_lahir: '2018-05-10',
+        kelompok: 'Kelas 1 Lama',
+        rombel_id: 'rombel-arsip',
+        profile_orang_tua_id: null,
+      },
+    ];
+
+    const { rerender } = render(
+      <SiswaTable siswaList={initialSiswa} rombels={rombelsWithArchived} />
+    );
+
+    const rombelFilterTrigger = screen.getByRole('combobox', { name: 'Filter Rombel' });
+    fireEvent.click(rombelFilterTrigger);
+    fireEvent.click(screen.getByRole('option', { name: 'Kelas 1 Lama • Arsip' }));
+
+    expect(screen.getAllByText('Zaid Arsip').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Fatimah Zahra')).toBeNull();
+    expect(screen.queryByText('Abdullah Al-Ghazi')).toBeNull();
+
+    // Last student moves out of archived rombel (e.g. moved to active rombel-1a)
+    const updatedSiswa = [
+      ...mockSiswaList,
+      {
+        id: 'siswa-arsip',
+        nama_lengkap: 'Zaid Arsip',
+        tanggal_lahir: '2018-05-10',
+        kelompok: 'Kelas 1A',
+        rombel_id: 'rombel-1a',
+        profile_orang_tua_id: null,
+      },
+    ];
+
+    rerender(<SiswaTable siswaList={updatedSiswa} rombels={rombelsWithArchived} />);
+
+    expect(screen.getByRole('combobox', { name: 'Filter Rombel' }).textContent).toContain(
+      'Semua Rombel'
+    );
+    expect(screen.getAllByText('Fatimah Zahra').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Abdullah Al-Ghazi').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Zaid Arsip').length).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -11,6 +11,7 @@ import {
   updateRombelSchema,
   toggleArchiveRombelSchema,
   deleteRombelSchema,
+  assignSiswaRombelSchema,
   parseRombelFormData,
 } from "@/lib/validations/rombel";
 
@@ -137,7 +138,7 @@ export async function updateRombelAction(
     }
 
     const supabase = await createClient();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('rombel')
       .update({
         nama: parsed.data.nama,
@@ -147,12 +148,21 @@ export async function updateRombelAction(
         kapasitas: parsed.data.kapasitas,
         urutan: parsed.data.urutan,
       })
-      .eq('id', parsed.data.rombelId);
+      .eq('id', parsed.data.rombelId)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       return {
         success: false,
         message: mapRombelDbError(error, 'Gagal memperbarui rombel'),
+      };
+    }
+
+    if (!data) {
+      return {
+        success: false,
+        message: 'Rombel tidak ditemukan.',
       };
     }
 
@@ -185,15 +195,24 @@ export async function toggleArchiveRombelAction(
     }
 
     const supabase = await createClient();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('rombel')
       .update({ is_active: parsed.data.isActive })
-      .eq('id', parsed.data.rombelId);
+      .eq('id', parsed.data.rombelId)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       return {
         success: false,
         message: mapRombelDbError(error, 'Gagal mengubah status arsip rombel'),
+      };
+    }
+
+    if (!data) {
+      return {
+        success: false,
+        message: 'Rombel tidak ditemukan.',
       };
     }
 
@@ -275,8 +294,21 @@ export async function assignSiswaRombelAction(
 ): Promise<{ success: boolean; message?: string }> {
   try {
     await requireAdminSession();
+
+    const normalizedRombelId = rombelId?.trim() || null;
+    const parsed = assignSiswaRombelSchema.safeParse({
+      siswaId,
+      rombelId: normalizedRombelId,
+    });
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Input penetapan rombel tidak valid.',
+      };
+    }
+
     const supabase = await createClient();
-    const targetRombelId = rombelId?.trim() || null;
+    const targetRombelId = parsed.data.rombelId;
 
     let kelompokName: string | null = null;
     if (targetRombelId) {
@@ -293,7 +325,7 @@ export async function assignSiswaRombelAction(
         rombel_id: targetRombelId,
         kelompok: kelompokName,
       })
-      .eq('id', siswaId);
+      .eq('id', parsed.data.siswaId);
 
     if (error) {
       return { success: false, message: error.message };
