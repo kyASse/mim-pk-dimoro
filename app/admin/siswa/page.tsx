@@ -2,6 +2,61 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import KelolaSiswaClient from "@/components/admin/siswa/KelolaSiswaClient";
+import type { SiswaItem } from "@/components/admin/siswa/SiswaTable";
+import type { AcceptedApplicant } from "@/components/admin/siswa/ImportPendaftarList";
+import {
+  countSiswaInRombel,
+  sortRombels,
+  type RombelRecord,
+} from "@/lib/utils/rombel";
+
+interface RawParentProfile {
+  id: string;
+  nama_lengkap: string | null;
+  email?: string | null;
+}
+
+interface RawSiswaRombel {
+  id: string;
+  nama: string;
+  tingkat?: number | null;
+  wali_kelas_nama?: string | null;
+}
+
+interface RawSiswaRow {
+  id: string;
+  nama_lengkap: string;
+  tanggal_lahir: string | null;
+  kelompok: string | null;
+  rombel_id: string | null;
+  profile_orang_tua_id: string | null;
+  pendaftar_asli_id: string | null;
+  parentProfile: RawParentProfile | RawParentProfile[] | null;
+  rombel: RawSiswaRombel | RawSiswaRombel[] | null;
+}
+
+interface SiswaPageItem extends SiswaItem {
+  pendaftar_asli_id: string | null;
+}
+
+interface RawRombelRow {
+  id: string;
+  nama: string;
+  tingkat: number | null;
+  tahun_ajaran: string | null;
+  wali_kelas_nama: string | null;
+  kapasitas: number | null;
+  is_active?: boolean | null;
+  urutan?: number | null;
+}
+
+interface RawPendaftarRow {
+  id: string;
+  nama_lengkap: string;
+  status_pendaftaran: string;
+  created_at: string;
+  diterima_di_kelas: string | null;
+}
 
 export default async function KelolaSiswaPage() {
   const supabase = await createClient();
@@ -15,6 +70,7 @@ export default async function KelolaSiswaPage() {
     .from("rombel")
     .select("*")
     .order("tingkat", { ascending: true })
+    .order("urutan", { ascending: true })
     .order("nama", { ascending: true });
 
   if (rErr) {
@@ -43,7 +99,7 @@ export default async function KelolaSiswaPage() {
     console.error("Gagal memuat siswa:", sErr);
   }
 
-  const siswaList: any[] = (siswaData || []).map((s: any) => ({
+  const siswaList: SiswaPageItem[] = ((siswaData || []) as RawSiswaRow[]).map((s) => ({
     id: s.id,
     nama_lengkap: s.nama_lengkap,
     tanggal_lahir: s.tanggal_lahir,
@@ -56,15 +112,22 @@ export default async function KelolaSiswaPage() {
       : s.parentProfile || null,
     rombel: Array.isArray(s.rombel) ? s.rombel[0] || null : s.rombel || null,
   }));
-  const rombels = (rombelData || []).map((r: any) => {
-    const count = siswaList.filter(
-      (s: any) => s.rombel_id === r.id || s.kelompok === r.nama
-    ).length;
-    return {
-      ...r,
-      siswaCount: count,
-    };
-  });
+
+  const rawRombels: RombelRecord[] = ((rombelData || []) as RawRombelRow[]).map((r) => ({
+    id: r.id,
+    nama: r.nama,
+    tingkat: r.tingkat ?? 0,
+    tahun_ajaran: r.tahun_ajaran ?? "",
+    wali_kelas_nama: r.wali_kelas_nama ?? null,
+    kapasitas: r.kapasitas ?? 28,
+    is_active: r.is_active !== false,
+    urutan: r.urutan ?? 0,
+  }));
+
+  const rombels: RombelRecord[] = sortRombels(rawRombels).map((r) => ({
+    ...r,
+    siswaCount: countSiswaInRombel(r, siswaList, rawRombels),
+  }));
 
   // 3. Fetch Accepted Applicants not yet imported
   const { data: acceptedApplicants } = await supabase
@@ -73,9 +136,9 @@ export default async function KelolaSiswaPage() {
     .in("status_pendaftaran", ["Diterima", "Akun Dibuat"])
     .order("created_at", { ascending: false });
 
-  const acceptedApplicantsToImport = (acceptedApplicants || []).filter(
-    (p: any) => !siswaList.some((s: any) => s.pendaftar_asli_id === p.id)
-  );
+  const acceptedApplicantsToImport: AcceptedApplicant[] = (
+    (acceptedApplicants || []) as RawPendaftarRow[]
+  ).filter((p) => !siswaList.some((s) => s.pendaftar_asli_id === p.id));
 
   return (
     <div className="p-4 sm:p-6">

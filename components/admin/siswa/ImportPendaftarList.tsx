@@ -22,6 +22,14 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { importSiswaFromPendaftarAction } from "@/app/admin/siswa/actions";
+import {
+  formatRombelOptionLabel,
+  hasMultipleTahunAjaran,
+  isRombelActive,
+  resolveActiveRombelId,
+  sortRombels,
+  type RombelOption,
+} from "@/lib/utils/rombel";
 
 export interface AcceptedApplicant {
   id: string;
@@ -33,7 +41,7 @@ export interface AcceptedApplicant {
 
 interface ImportPendaftarListProps {
   applicants: AcceptedApplicant[];
-  rombels: Array<{ id: string; nama: string }>;
+  rombels: RombelOption[];
 }
 
 export default function ImportPendaftarList({
@@ -45,6 +53,23 @@ export default function ImportPendaftarList({
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const activeRombels = sortRombels(rombels.filter(isRombelActive));
+  const showTahunAjaran = hasMultipleTahunAjaran(activeRombels);
+
+  const getApplicantRombelValue = (applicant: AcceptedApplicant): string => {
+    const selected = selectedRombels[applicant.id];
+    if (selected === "NONE") {
+      return "NONE";
+    }
+    if (selected && activeRombels.some((r) => r.id === selected)) {
+      return selected;
+    }
+    return resolveActiveRombelId(
+      { rombel_id: null, kelompok: applicant.diterima_di_kelas },
+      activeRombels
+    );
+  };
+
   const handleRombelSelect = (applicantId: string, rombelId: string) => {
     setSelectedRombels((prev) => ({ ...prev, [applicantId]: rombelId }));
   };
@@ -53,10 +78,8 @@ export default function ImportPendaftarList({
     setLoadingId(applicant.id);
     startTransition(async () => {
       try {
-        const assignedRombelId =
-          selectedRombels[applicant.id] ||
-          rombels.find((r) => r.nama === applicant.diterima_di_kelas)?.id ||
-          "";
+        const selectedValue = getApplicantRombelValue(applicant);
+        const assignedRombelId = selectedValue === "NONE" ? "" : selectedValue;
 
         const fd = new FormData();
         fd.append("pendaftar_id", applicant.id);
@@ -71,8 +94,8 @@ export default function ImportPendaftarList({
         } else {
           toast.error(res.message || "Gagal mengimpor pendaftar");
         }
-      } catch (err: any) {
-        toast.error(err?.message || "Terjadi kesalahan");
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
       } finally {
         setLoadingId(null);
       }
@@ -94,10 +117,7 @@ export default function ImportPendaftarList({
         {applicants.length > 0 ? (
           <div className="space-y-3">
             {applicants.map((applicant) => {
-              const defaultRombelId =
-                selectedRombels[applicant.id] ||
-                rombels.find((r) => r.nama === applicant.diterima_di_kelas)?.id ||
-                "NONE";
+              const defaultRombelId = getApplicantRombelValue(applicant);
 
               const isLoading = loadingId === applicant.id;
 
@@ -145,16 +165,16 @@ export default function ImportPendaftarList({
                           handleRombelSelect(applicant.id, val)
                         }
                       >
-                        <SelectTrigger className="w-full sm:w-[150px] h-10 text-sm sm:h-8 sm:text-xs bg-background">
+                        <SelectTrigger className="w-full sm:w-[170px] h-10 text-sm sm:h-8 sm:text-xs bg-background">
                           <SelectValue placeholder="Pilih Rombel" />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="NONE">
                             <em>Belum Ditetapkan</em>
                           </SelectItem>
-                          {rombels.map((r) => (
+                          {activeRombels.map((r) => (
                             <SelectItem key={r.id} value={r.id}>
-                              {r.nama}
+                              {formatRombelOptionLabel(r, showTahunAjaran)}
                             </SelectItem>
                           ))}
                         </SelectContent>

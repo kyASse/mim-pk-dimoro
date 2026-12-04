@@ -1,7 +1,20 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import SiswaMobileCard from '../SiswaMobileCard';
+
+beforeAll(() => {
+  class MockResizeObserver {
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+  global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+  window.HTMLElement.prototype.scrollIntoView = vi.fn();
+  window.HTMLElement.prototype.hasPointerCapture = vi.fn();
+  window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
 
 describe('SiswaMobileCard Component', () => {
   const mockSiswa = {
@@ -56,5 +69,43 @@ describe('SiswaMobileCard Component', () => {
     const linkBtn = screen.getByRole('button', { name: /kelola akun wali/i });
     fireEvent.click(linkBtn);
     expect(handleOpenLinkModal).toHaveBeenCalledWith(mockSiswa);
+  });
+
+  it('keeps archived rombel option selected as Kelas 1 Lama • Arsip instead of Belum Ditetapkan', () => {
+    const archivedSiswa = {
+      ...mockSiswa,
+      id: 'siswa-arsip',
+      kelompok: 'Kelas 1 Lama',
+      rombel_id: 'rombel-arsip',
+    };
+
+    const rombelsWithArchived = [
+      { id: 'rombel-1a', nama: 'Kelas 1A', is_active: true, tingkat: 1, urutan: 1 },
+      { id: 'rombel-1b', nama: 'Kelas 1B', is_active: true, tingkat: 1, urutan: 2 },
+      { id: 'rombel-arsip', nama: 'Kelas 1 Lama', is_active: false, tingkat: 1, urutan: 3 },
+      { id: 'rombel-arsip-2', nama: 'Kelas 2 Lama', is_active: false, tingkat: 2, urutan: 1 },
+    ];
+
+    render(
+      <SiswaMobileCard
+        siswa={archivedSiswa}
+        rombels={rombelsWithArchived}
+        onOpenLinkModal={vi.fn()}
+        onRombelChange={vi.fn()}
+        onDelete={vi.fn()}
+        isPending={false}
+      />
+    );
+
+    const trigger = screen.getByRole('combobox');
+    expect(trigger.textContent).toContain('Kelas 1 Lama • Arsip');
+    expect(trigger.textContent).not.toContain('Belum Ditetapkan');
+
+    fireEvent.click(trigger);
+
+    const archivedOption = screen.getByRole('option', { name: 'Kelas 1 Lama • Arsip' });
+    expect(archivedOption.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('option', { name: 'Kelas 1A' })).toBeDefined();
+    expect(screen.queryByRole('option', { name: /Kelas 2 Lama/i })).toBeNull();
   });
 });

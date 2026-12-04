@@ -6,39 +6,282 @@ import { revalidatePath } from "next/cache";
 import { sendCustomRecoveryEmail } from "@/lib/auth/recovery";
 import { buildInitialParentPasswordFromDOB } from "@/lib/utils/password";
 import { requireAdminSession } from "@/lib/auth/guard";
+import {
+  createRombelSchema,
+  updateRombelSchema,
+  toggleArchiveRombelSchema,
+  deleteRombelSchema,
+  assignSiswaRombelSchema,
+  parseRombelFormData,
+} from "@/lib/validations/rombel";
+
+type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+interface DbErrorLike {
+  code?: string | null;
+  message?: string | null;
+}
+
+interface ActiveRombelLookup {
+  id: string;
+  nama: string;
+  is_active?: boolean | null;
+}
+
+function revalidateRombelRoutes(): void {
+  revalidatePath('/admin/siswa');
+  revalidatePath('/admin');
+}
+
+function mapRombelDbError(error: DbErrorLike, fallbackMessage: string): string {
+  if (error.code === '23505') {
+    return 'Rombel dengan nama dan tahun ajaran tersebut sudah ada.';
+  }
+  if (error.code === '23503') {
+    return 'Rombel tidak dapat dihapus permanen karena masih memiliki siswa. Pindahkan siswa terlebih dahulu atau arsipkan rombel.';
+  }
+  return error.message || fallbackMessage;
+}
+
+async function resolveActiveRombelForAssignment(
+  supabase: ServerSupabaseClient,
+  rombelId: string
+): Promise<
+  | { ok: true; rombel: ActiveRombelLookup }
+  | { ok: false; message: string }
+> {
+  const { data, error } = await supabase
+    .from('rombel')
+    .select('id, nama, is_active')
+    .eq('id', rombelId)
+    .single();
+
+  if (error || !data) {
+    return { ok: false, message: 'Rombel tidak ditemukan.' };
+  }
+
+  const rombel = data as ActiveRombelLookup;
+  if (rombel.is_active === false) {
+    return {
+      ok: false,
+      message: 'Rombel sudah diarsipkan dan tidak dapat menerima siswa baru.',
+    };
+  }
+
+  return { ok: true, rombel };
+}
 
 /**
- * Update data rombel (Wali Kelas, Tahun Ajaran, Kapasitas)
+ * Tambah rombel baru
  */
-export async function updateRombelWaliKelasAction(
+export async function createRombelAction(
+  formData: FormData
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    await requireAdminSession();
+
+    const parsed = createRombelSchema.safeParse(parseRombelFormData(formData));
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Data rombel tidak valid.',
+      };
+    }
+
+    const supabase = await createClient();
+    const { error } = await supabase.from('rombel').insert({
+      nama: parsed.data.nama,
+      tingkat: parsed.data.tingkat,
+      tahun_ajaran: parsed.data.tahun_ajaran,
+      wali_kelas_nama: parsed.data.wali_kelas_nama,
+      kapasitas: parsed.data.kapasitas,
+      urutan: parsed.data.urutan,
+      is_active: true,
+    });
+
+    if (error) {
+      return {
+        success: false,
+        message: mapRombelDbError(error, 'Gagal menambahkan rombel'),
+      };
+    }
+
+    revalidateRombelRoutes();
+    return { success: true };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Gagal menambahkan rombel',
+    };
+  }
+}
+
+/**
+ * Update data rombel (nama, tingkat, tahun ajaran, wali kelas, kapasitas, urutan)
+ */
+export async function updateRombelAction(
   rombelId: string,
   formData: FormData
 ): Promise<{ success: boolean; message?: string }> {
   try {
     await requireAdminSession();
+
+    const parsed = updateRombelSchema.safeParse({
+      rombelId,
+      ...parseRombelFormData(formData),
+    });
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Data rombel tidak valid.',
+      };
+    }
+
     const supabase = await createClient();
-    const wali_kelas_nama = (formData.get('wali_kelas_nama') as string)?.trim() || null;
-    const tahun_ajaran = (formData.get('tahun_ajaran') as string)?.trim() || '2026/2027';
-    const kapasitasRaw = formData.get('kapasitas');
-    const kapasitas = kapasitasRaw ? parseInt(kapasitasRaw as string, 10) : 28;
+    const { data, error } = await supabase
+      .from('rombel')
+      .update({
+        nama: parsed.data.nama,
+        tingkat: parsed.data.tingkat,
+        tahun_ajaran: parsed.data.tahun_ajaran,
+        wali_kelas_nama: parsed.data.wali_kelas_nama,
+        kapasitas: parsed.data.kapasitas,
+        urutan: parsed.data.urutan,
+      })
+      .eq('id', parsed.data.rombelId)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      return {
+        success: false,
+        message: mapRombelDbError(error, 'Gagal memperbarui rombel'),
+      };
+    }
+
+    if (!data) {
+      return {
+        success: false,
+        message: 'Rombel tidak ditemukan.',
+      };
+    }
+
+    revalidateRombelRoutes();
+    return { success: true };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Gagal memperbarui rombel',
+    };
+  }
+}
+
+/**
+ * Arsipkan atau pulihkan rombel
+ */
+export async function toggleArchiveRombelAction(
+  rombelId: string,
+  isActive: boolean
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    await requireAdminSession();
+
+    const parsed = toggleArchiveRombelSchema.safeParse({ rombelId, isActive });
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Parameter arsip rombel tidak valid.',
+      };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from('rombel')
+      .update({ is_active: parsed.data.isActive })
+      .eq('id', parsed.data.rombelId)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      return {
+        success: false,
+        message: mapRombelDbError(error, 'Gagal mengubah status arsip rombel'),
+      };
+    }
+
+    if (!data) {
+      return {
+        success: false,
+        message: 'Rombel tidak ditemukan.',
+      };
+    }
+
+    revalidateRombelRoutes();
+    return { success: true };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Gagal mengubah status arsip rombel',
+    };
+  }
+}
+
+/**
+ * Hapus rombel permanen (ditolak jika masih memiliki siswa tertaut)
+ */
+export async function deleteRombelAction(
+  rombelId: string
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    await requireAdminSession();
+
+    const parsed = deleteRombelSchema.safeParse({ rombelId });
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'ID rombel tidak valid.',
+      };
+    }
+
+    const supabase = await createClient();
+    const { count, error: countError } = await supabase
+      .from('siswa')
+      .select('id', { count: 'exact', head: true })
+      .eq('rombel_id', parsed.data.rombelId);
+
+    if (countError) {
+      return {
+        success: false,
+        message: mapRombelDbError(countError, 'Gagal memeriksa data siswa pada rombel'),
+      };
+    }
+
+    if ((count ?? 0) > 0) {
+      return {
+        success: false,
+        message: `Rombel tidak dapat dihapus permanen karena masih memiliki ${count} siswa. Pindahkan siswa terlebih dahulu atau arsipkan rombel.`,
+      };
+    }
 
     const { error } = await supabase
       .from('rombel')
-      .update({
-        wali_kelas_nama,
-        tahun_ajaran,
-        kapasitas,
-      })
-      .eq('id', rombelId);
+      .delete()
+      .eq('id', parsed.data.rombelId);
 
     if (error) {
-      return { success: false, message: error.message };
+      return {
+        success: false,
+        message: mapRombelDbError(error, 'Gagal menghapus rombel'),
+      };
     }
 
-    revalidatePath('/admin/siswa');
+    revalidateRombelRoutes();
     return { success: true };
   } catch (err: unknown) {
-    return { success: false, message: err instanceof Error ? err.message : 'Gagal memperbarui rombel' };
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Gagal menghapus rombel',
+    };
   }
 }
 
@@ -51,33 +294,44 @@ export async function assignSiswaRombelAction(
 ): Promise<{ success: boolean; message?: string }> {
   try {
     await requireAdminSession();
+
+    const normalizedRombelId = rombelId?.trim() || null;
+    const parsed = assignSiswaRombelSchema.safeParse({
+      siswaId,
+      rombelId: normalizedRombelId,
+    });
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Input penetapan rombel tidak valid.',
+      };
+    }
+
     const supabase = await createClient();
+    const targetRombelId = parsed.data.rombelId;
 
     let kelompokName: string | null = null;
-    if (rombelId) {
-      const { data: rombel, error: rErr } = await supabase
-        .from('rombel')
-        .select('id, nama')
-        .eq('id', rombelId)
-        .single();
-      if (!rErr && rombel) {
-        kelompokName = rombel.nama;
+    if (targetRombelId) {
+      const resolved = await resolveActiveRombelForAssignment(supabase, targetRombelId);
+      if (!resolved.ok) {
+        return { success: false, message: resolved.message };
       }
+      kelompokName = resolved.rombel.nama;
     }
 
     const { error } = await supabase
       .from('siswa')
       .update({
-        rombel_id: rombelId,
+        rombel_id: targetRombelId,
         kelompok: kelompokName,
       })
-      .eq('id', siswaId);
+      .eq('id', parsed.data.siswaId);
 
     if (error) {
       return { success: false, message: error.message };
     }
 
-    revalidatePath('/admin/siswa');
+    revalidateRombelRoutes();
     return { success: true };
   } catch (err: unknown) {
     return { success: false, message: err instanceof Error ? err.message : 'Gagal menetapkan rombel siswa' };
@@ -285,12 +539,11 @@ export async function createSiswaAction(
 
     let kelompokName: string | null = null;
     if (rombel_id) {
-      const { data: rombel } = await supabase
-        .from('rombel')
-        .select('nama')
-        .eq('id', rombel_id)
-        .single();
-      if (rombel) kelompokName = rombel.nama;
+      const resolved = await resolveActiveRombelForAssignment(supabase, rombel_id);
+      if (!resolved.ok) {
+        return { success: false, message: resolved.message };
+      }
+      kelompokName = resolved.rombel.nama;
     }
 
     const { error } = await supabase.from('siswa').insert({
@@ -302,7 +555,7 @@ export async function createSiswaAction(
 
     if (error) return { success: false, message: error.message };
 
-    revalidatePath('/admin/siswa');
+    revalidateRombelRoutes();
     return { success: true };
   } catch (err: unknown) {
     return { success: false, message: err instanceof Error ? err.message : 'Gagal menambahkan siswa' };
@@ -346,12 +599,11 @@ export async function importSiswaFromPendaftarAction(
 
     let kelompokName = pendaftar.diterima_di_kelas || null;
     if (rombel_id) {
-      const { data: rombel } = await supabase
-        .from('rombel')
-        .select('nama')
-        .eq('id', rombel_id)
-        .single();
-      if (rombel) kelompokName = rombel.nama;
+      const resolved = await resolveActiveRombelForAssignment(supabase, rombel_id);
+      if (!resolved.ok) {
+        return { success: false, message: resolved.message };
+      }
+      kelompokName = resolved.rombel.nama;
     }
 
     const insertPayload = {
@@ -365,7 +617,7 @@ export async function importSiswaFromPendaftarAction(
     const { error: iErr } = await supabase.from('siswa').insert(insertPayload);
     if (iErr) return { success: false, message: iErr.message };
 
-    revalidatePath('/admin/siswa');
+    revalidateRombelRoutes();
     return { success: true };
   } catch (err: unknown) {
     return { success: false, message: err instanceof Error ? err.message : 'Gagal mengimpor pendaftar' };

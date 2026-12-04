@@ -20,15 +20,37 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(res.message).toContain('FORBIDDEN');
   });
 
-  it('updateRombelWaliKelasAction should reject if requireAdminSession throws', async () => {
+  it('rombel CRUD actions should reject if requireAdminSession throws', async () => {
     (guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('UNAUTHORIZED'));
-    const { updateRombelWaliKelasAction } = await import('@/app/admin/siswa/actions');
+    const {
+      createRombelAction,
+      updateRombelAction,
+      toggleArchiveRombelAction,
+      deleteRombelAction,
+    } = await import('@/app/admin/siswa/actions');
 
     const formData = new FormData();
-    formData.append('wali_kelas_nama', 'Ust. Ahmad');
-    const res = await updateRombelWaliKelasAction('rombel-1', formData);
-    expect(res.success).toBe(false);
-    expect(res.message).toContain('UNAUTHORIZED');
+    formData.append('nama', 'Kelas 1A');
+    formData.append('tingkat', '1');
+    formData.append('tahun_ajaran', '2026/2027');
+    formData.append('kapasitas', '28');
+    formData.append('urutan', '1');
+
+    const createRes = await createRombelAction(formData);
+    expect(createRes.success).toBe(false);
+    expect(createRes.message).toContain('UNAUTHORIZED');
+
+    const updateRes = await updateRombelAction('rombel-1', formData);
+    expect(updateRes.success).toBe(false);
+    expect(updateRes.message).toContain('UNAUTHORIZED');
+
+    const archiveRes = await toggleArchiveRombelAction('rombel-1', false);
+    expect(archiveRes.success).toBe(false);
+    expect(archiveRes.message).toContain('UNAUTHORIZED');
+
+    const deleteRes = await deleteRombelAction('rombel-1');
+    expect(deleteRes.success).toBe(false);
+    expect(deleteRes.message).toContain('UNAUTHORIZED');
   });
 
   it('createTestimoniAction should reject if requireAdminSession throws', async () => {
