@@ -1,12 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search, Newspaper } from "lucide-react";
+import { Search, Newspaper, Archive } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import PageHeader from "@/components/shared/PageHeader";
 import NewsCard from "@/components/home/NewsCard";
+import BeritaArchiveNav from "@/components/berita/BeritaArchiveNav";
+import BeritaPagination from "@/components/berita/BeritaPagination";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SCHOOL_NAME } from "@/lib/school-config";
+import {
+  BERITA_PAGE_SIZE,
+  buildArchiveYearStats,
+  buildBeritaUrl,
+  clampPage,
+  getDateRangeForPeriod,
+  getIndonesianMonthLabel,
+  normalizeBeritaStatus,
+  parseBeritaSearchParams,
+  type RawBeritaSearchParams,
+} from "@/lib/utils/berita-archive";
 
 export const metadata: Metadata = {
   title: `Berita & Kegiatan - ${SCHOOL_NAME}`,
@@ -22,32 +35,128 @@ export const metadata: Metadata = {
 };
 
 interface BeritaPageProps {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<RawBeritaSearchParams>;
+}
+
+interface PublicBeritaRow {
+  id: string | number;
+  judul: string;
+  ringkasan: string | null;
+  image_url: string | null;
+  tanggal_terbit: string;
+  penulis_id: string;
+  created_at: string;
+  status?: string | null;
+}
+
+interface BeritaMetaRow {
+  status: string | null;
+  tanggal_terbit: string | null;
 }
 
 export default async function BeritaPage({ searchParams }: BeritaPageProps) {
   const params = await searchParams;
-  const query = typeof params?.q === "string" ? params.q.trim() : "";
+  const state = parseBeritaSearchParams(params);
+  const targetStatus = state.tab === "arsip" ? "arsip" : "terbit";
 
   const supabase = await createClient();
 
-  let queryBuilder = supabase
+  const { data: metaRows, error: metaError } = await supabase
     .from("berita")
-    .select("id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at")
-    .eq("status", "terbit")
-    .order("tanggal_terbit", { ascending: false });
+    .select("status, tanggal_terbit")
+    .in("status", ["terbit", "arsip"]);
 
-  if (query) {
-    queryBuilder = queryBuilder.ilike("judul", `%${query}%`);
+  if (metaError) {
+    console.error("Error fetching berita archive metadata:", metaError);
   }
 
-  const { data: newsData, error } = await queryBuilder;
+  const typedMetaRows = (metaRows ?? []) as BeritaMetaRow[];
+  const terbaruCount = typedMetaRows.filter(
+    (row) => normalizeBeritaStatus(row.status) === "terbit"
+  ).length;
+  const arsipRows = typedMetaRows.filter(
+    (row) => normalizeBeritaStatus(row.status) === "arsip"
+  );
+  const arsipCount = arsipRows.length;
+  const yearStats = buildArchiveYearStats(arsipRows);
 
-  if (error) {
-    console.error("Error fetching news:", error);
+  const periodRange =
+    state.tab === "arsip" && state.tahun !== undefined
+      ? getDateRangeForPeriod(state.tahun, state.bulan)
+      : undefined;
+
+  const createFilteredQuery = <TColumns extends string>(columns: TColumns, head: boolean) => {
+    let query = supabase
+      .from("berita")
+      .select(columns, head ? { count: "exact", head: true } : { count: "exact" })
+      .eq("status", targetStatus);
+
+    if (periodRange) {
+      query = query
+        .gte("tanggal_terbit", periodRange.startDate)
+        .lte("tanggal_terbit", periodRange.endDate);
+    }
+
+    if (state.q) {
+      query = query.ilike("judul", `%${state.q}%`);
+    }
+
+    return query;
+  };
+
+  const fetchPaginatedBerita = async (from: number, to: number) => {
+    return createFilteredQuery(
+      "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status",
+      false
+    )
+      .order("tanggal_terbit", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+  };
+
+  let rawNews: PublicBeritaRow[] = [];
+  let pagination = clampPage(1, 0, BERITA_PAGE_SIZE);
+
+  if (state.page > 1) {
+    // Pre-count before .range() to avoid PostgREST PGRST103 (HTTP 416) when page exceeds total rows
+    const { count: headCount, error: countError } = await createFilteredQuery("id", true);
+
+    if (countError) {
+      console.error("Error counting berita:", countError);
+    }
+
+    const totalCount = typeof headCount === "number" ? headCount : 0;
+    pagination = clampPage(state.page, totalCount, BERITA_PAGE_SIZE);
+
+    if (totalCount > 0) {
+      const pageResult = await fetchPaginatedBerita(pagination.from, pagination.to);
+      if (pageResult.error) {
+        console.error("Error fetching news:", pageResult.error);
+      } else {
+        rawNews = (pageResult.data ?? []) as PublicBeritaRow[];
+      }
+    }
+  } else {
+    const initialResult = await fetchPaginatedBerita(0, BERITA_PAGE_SIZE - 1);
+    if (initialResult.error) {
+      console.error("Error fetching news:", initialResult.error);
+    } else {
+      rawNews = (initialResult.data ?? []) as PublicBeritaRow[];
+    }
+    const totalCount =
+      typeof initialResult.count === "number" ? initialResult.count : rawNews.length;
+    pagination = clampPage(1, totalCount, BERITA_PAGE_SIZE);
   }
 
-  const newsList = newsData || [];
+  const effectiveState = { ...state, page: pagination.page };
+  const archiveMonthLabel =
+    state.bulan !== undefined ? getIndonesianMonthLabel(state.bulan) : undefined;
+  const archivePeriodLabel =
+    state.tahun !== undefined
+      ? archiveMonthLabel
+        ? `${archiveMonthLabel} ${state.tahun}`
+        : String(state.tahun)
+      : undefined;
 
   return (
     <div className="min-h-screen bg-background">
@@ -58,15 +167,28 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
       />
 
       <div className="container mx-auto px-4 pb-16">
-        {/* Search Section */}
-        <div className="max-w-xl mx-auto mb-12">
+        {/* Search Section (preserves active tab/period & resets page to 1) */}
+        <div className="max-w-xl mx-auto mb-8">
           <form method="GET" action="/berita" className="flex items-center gap-2">
+            {state.tab === "arsip" && (
+              <input type="hidden" name="tab" value="arsip" />
+            )}
+            {state.tab === "arsip" && state.tahun !== undefined && (
+              <input type="hidden" name="tahun" value={String(state.tahun)} />
+            )}
+            {state.tab === "arsip" &&
+              state.tahun !== undefined &&
+              state.bulan !== undefined && (
+                <input type="hidden" name="bulan" value={String(state.bulan)} />
+              )}
+
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                key={state.q}
                 type="search"
                 name="q"
-                defaultValue={query}
+                defaultValue={state.q}
                 placeholder="Cari berita atau kegiatan..."
                 className="pl-10 h-11 rounded-full border-border/80 bg-card focus-visible:ring-primary shadow-xs"
               />
@@ -77,39 +199,72 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
           </form>
         </div>
 
+        {/* Archive Mode & Yearly Classification Navigation */}
+        <BeritaArchiveNav
+          state={effectiveState}
+          terbaruCount={terbaruCount}
+          arsipCount={arsipCount}
+          yearStats={yearStats}
+        />
+
         {/* News Grid or Empty State */}
-        {newsList.length === 0 ? (
+        {rawNews.length === 0 ? (
           <div className="text-center py-16 px-4 bg-muted/30 rounded-3xl border border-dashed border-border/60 max-w-2xl mx-auto">
             <div className="size-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
-              <Newspaper className="size-8" />
+              {state.tab === "arsip" ? (
+                <Archive className="size-8" />
+              ) : (
+                <Newspaper className="size-8" />
+              )}
             </div>
             <h3 className="text-xl font-bold text-foreground mb-2">
-              {query ? "Berita Tidak Ditemukan" : "Belum Ada Berita"}
+              {state.q
+                ? "Berita Tidak Ditemukan"
+                : state.tab === "arsip"
+                  ? "Belum Ada Arsip Berita"
+                  : "Belum Ada Berita"}
             </h3>
             <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6 leading-relaxed">
-              {query
-                ? `Tidak ditemukan berita dengan kata kunci "${query}". Coba gunakan kata kunci lain atau bersihkan pencarian.`
-                : "Belum ada artikel atau berita yang dipublikasikan saat ini. Silakan kunjungi kembali nanti."}
+              {state.q
+                ? `Tidak ditemukan berita dengan kata kunci "${state.q}". Coba gunakan kata kunci lain atau bersihkan pencarian.`
+                : state.tab === "arsip"
+                  ? archivePeriodLabel
+                    ? `Belum ada berita yang diarsipkan untuk periode ${archivePeriodLabel}.`
+                    : "Belum ada berita yang dipindahkan ke arsip saat ini."
+                  : "Belum ada artikel atau berita yang dipublikasikan saat ini. Silakan kunjungi kembali nanti."}
             </p>
-            {query && (
+            {(state.q || state.tab === "arsip") && (
               <Button asChild variant="outline" className="rounded-full">
-                <Link href="/berita">Lihat Semua Berita</Link>
+                <Link
+                  href={
+                    state.q
+                      ? buildBeritaUrl({ tab: state.tab, tahun: state.tahun, bulan: state.bulan })
+                      : "/berita"
+                  }
+                >
+                  {state.q ? "Lihat Semua Berita" : "Kembali ke Berita Terbaru"}
+                </Link>
               </Button>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {newsList.map((item, index) => (
-              <NewsCard
-                key={item.id}
-                item={{
-                  ...item,
-                  id: String(item.id),
-                }}
-                index={index}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {rawNews.map((item, index) => (
+                <NewsCard
+                  key={item.id}
+                  item={{
+                    ...item,
+                    id: String(item.id),
+                  }}
+                  index={index}
+                  isArchived={state.tab === "arsip"}
+                />
+              ))}
+            </div>
+
+            <BeritaPagination pagination={pagination} state={effectiveState} />
+          </>
         )}
       </div>
     </div>

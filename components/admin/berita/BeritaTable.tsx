@@ -7,6 +7,7 @@ import {
   Newspaper,
   CheckCircle2,
   Clock,
+  Archive,
   Search,
   X,
   Plus,
@@ -27,8 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import BeritaMobileCard, { BeritaItem } from './BeritaMobileCard';
+import ArchiveStatusButton from '@/components/admin/berita/ArchiveStatusButton';
 import DeleteButton from '@/app/admin/berita/DeleteButton';
 import { cn } from '@/lib/utils';
+import {
+  getBeritaStatusLabel,
+  normalizeBeritaStatus,
+  type BeritaStatus,
+} from '@/lib/utils/berita-archive';
 
 export type { BeritaItem };
 
@@ -36,32 +43,42 @@ interface BeritaTableProps {
   berita: BeritaItem[];
 }
 
+type StatusFilter = 'ALL' | BeritaStatus;
+
+const BADGE_CLASSES: Record<BeritaStatus, string> = {
+  terbit:
+    'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  draft: 'bg-muted text-muted-foreground border-border',
+  arsip: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
+};
+
 export default function BeritaTable({ berita }: BeritaTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'terbit' | 'draft'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
-  // Stats calculation
   const stats = useMemo(() => {
     const total = berita.length;
-    const published = berita.filter(
-      (b) => b.status === 'published' || b.status === 'terbit'
-    ).length;
-    const draft = berita.filter((b) => b.status === 'draft').length;
-    return { total, published, draft };
+    let published = 0;
+    let draft = 0;
+    let archived = 0;
+
+    for (const item of berita) {
+      const normalized = normalizeBeritaStatus(item.status);
+      if (normalized === 'terbit') published += 1;
+      else if (normalized === 'arsip') archived += 1;
+      else draft += 1;
+    }
+
+    return { total, published, draft, archived };
   }, [berita]);
 
-  // Filtered list
   const filteredBerita = useMemo(() => {
     return berita.filter((item) => {
-      // Status filter
-      if (statusFilter === 'terbit') {
-        const isPublished = item.status === 'published' || item.status === 'terbit';
-        if (!isPublished) return false;
-      } else if (statusFilter === 'draft') {
-        if (item.status !== 'draft') return false;
+      const normalized = normalizeBeritaStatus(item.status);
+      if (statusFilter !== 'ALL' && normalized !== statusFilter) {
+        return false;
       }
 
-      // Search query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const matchesTitle = item.judul?.toLowerCase().includes(query);
@@ -76,7 +93,7 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
   return (
     <div className="space-y-6">
       {/* 1. Summary Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Berita */}
         <Card
           onClick={() => setStatusFilter('ALL')}
@@ -154,6 +171,32 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
             </div>
           </CardContent>
         </Card>
+
+        {/* Arsip */}
+        <Card
+          onClick={() => setStatusFilter('arsip')}
+          className={cn(
+            'cursor-pointer transition-all border shadow-xs hover:border-slate-500/50',
+            statusFilter === 'arsip'
+              ? 'border-slate-500/60 bg-slate-500/5 dark:bg-slate-500/10'
+              : 'border-border/80 bg-card'
+          )}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">Arsip</p>
+              <p
+                data-testid="stat-archived-count"
+                className="text-2xl font-bold tracking-tight text-slate-700 dark:text-slate-300"
+              >
+                {stats.archived}
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+              <Archive className="w-5 h-5" />
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* 2. Controls Toolbar: Search & Status Pills */}
@@ -202,6 +245,20 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
           >
             Draft ({stats.draft})
           </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setStatusFilter('arsip')}
+            className={cn(
+              'h-8 text-xs font-medium rounded-lg shrink-0 whitespace-nowrap min-w-max px-4 transition-all',
+              statusFilter === 'arsip'
+                ? 'bg-card text-foreground shadow-xs border border-border/80'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Arsip ({stats.archived})
+          </Button>
         </div>
 
         {/* Live Search Input */}
@@ -240,15 +297,14 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
                   <TableHead className="font-semibold text-foreground">Judul & Ringkasan</TableHead>
                   <TableHead className="w-36 font-semibold text-foreground">Tanggal</TableHead>
                   <TableHead className="w-28 font-semibold text-foreground">Status</TableHead>
-                  <TableHead className="w-32 text-right font-semibold text-foreground pr-6">
+                  <TableHead className="w-40 text-right font-semibold text-foreground pr-6">
                     Aksi
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-border/60">
                 {filteredBerita.map((item, index) => {
-                  const isPublished =
-                    item.status === 'published' || item.status === 'terbit';
+                  const normalizedStatus = normalizeBeritaStatus(item.status);
                   const formattedDate = new Date(item.tanggal_terbit).toLocaleDateString(
                     'id-ID',
                     {
@@ -298,15 +354,13 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
                       </TableCell>
                       <TableCell>
                         <Badge
-                          variant={isPublished ? 'default' : 'secondary'}
+                          variant={normalizedStatus === 'terbit' ? 'default' : 'secondary'}
                           className={cn(
                             'text-[10px] font-medium px-2 py-0.5 rounded-full border',
-                            isPublished
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
-                              : 'bg-muted text-muted-foreground border-border'
+                            BADGE_CLASSES[normalizedStatus]
                           )}
                         >
-                          {isPublished ? 'Diterbitkan' : 'Draft'}
+                          {getBeritaStatusLabel(normalizedStatus)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right pr-6">
@@ -333,6 +387,11 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
                               <Edit className="h-4 w-4 text-amber-500" />
                             </Link>
                           </Button>
+                          <ArchiveStatusButton
+                            beritaId={item.id}
+                            currentStatus={item.status}
+                            compact
+                          />
                           <DeleteButton beritaId={item.id} imageUrl={item.image_url} />
                         </div>
                       </TableCell>

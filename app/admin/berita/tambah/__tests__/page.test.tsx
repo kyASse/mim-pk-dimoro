@@ -184,4 +184,13 @@ describe('TambahBeritaPage (app/admin/berita/tambah/page.tsx)', () => {
       expect(toast.error).toHaveBeenCalledWith('Gagal membuat berita');
     });
   });
+
+  it('offers Diarsipkan status option in status selector', () => {
+    render(<TambahBeritaPage />);
+
+    const statusTrigger = screen.getByRole('combobox');
+    fireEvent.click(statusTrigger);
+
+    expect(screen.getByRole('option', { name: /Diarsipkan/i })).toBeDefined();
+  });
 });

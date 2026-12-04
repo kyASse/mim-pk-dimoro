@@ -143,6 +143,7 @@ export default async function AdminDashboard() {
       case 'terbit': 
       case 'published': return 'default';
       case 'draft': return 'secondary';  
+      case 'arsip':
       case 'archived': return 'outline';
       default: return 'secondary';
     }
@@ -153,6 +154,7 @@ export default async function AdminDashboard() {
       case 'terbit':
       case 'published': return 'Terpublikasi';
       case 'draft': return 'Draf';
+      case 'arsip':
       case 'archived': return 'Diarsipkan'; 
       default: return 'Draf';
     }

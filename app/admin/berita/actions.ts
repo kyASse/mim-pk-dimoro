@@ -1,12 +1,60 @@
 // app/admin/berita/actions.ts
 'use server';
 
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { extractStoragePath } from "@/lib/utils/storage";
 import { isRoleAuthorized } from "@/lib/auth/guards";
 import type { UserRole } from "@/lib/auth/types";
+import { BERITA_STATUSES, type BeritaStatus } from "@/lib/utils/berita-archive";
+
+const ALLOWED_ADMIN_ROLES: UserRole[] = ['super_admin', 'admin', 'admin_tu'];
+const beritaIdSchema = z.number().int().positive();
+const beritaStatusSchema = z.enum(BERITA_STATUSES);
+const updateBeritaSchema = z.object({
+  judul: z.string().trim().min(1, "Judul berita wajib diisi").max(200, "Judul maksimal 200 karakter"),
+  ringkasan: z.string().trim().min(1, "Ringkasan wajib diisi").max(500, "Ringkasan maksimal 500 karakter"),
+  isi_lengkap: z.string().trim().min(1, "Isi lengkap berita wajib diisi"),
+  status: beritaStatusSchema.optional(),
+  tanggal_terbit: z.string().trim().min(1, "Tanggal terbit wajib diisi").optional(),
+});
+
+async function requireAdminBeritaActor(): Promise<
+  | { authorized: true; userId: string }
+  | { authorized: false; message: string }
+> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return { authorized: false, message: "Sesi telah berakhir. Silakan login kembali." };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
+
+  if (!profile || !isRoleAuthorized(profile.role as UserRole, ALLOWED_ADMIN_ROLES)) {
+    return { authorized: false, message: "Anda tidak memiliki wewenang untuk tindakan ini." };
+  }
+
+  return { authorized: true, userId: user.id };
+}
+
+function revalidateBeritaRoutes(beritaId?: number): void {
+  revalidatePath('/admin/berita');
+  revalidatePath('/admin');
+  revalidatePath('/berita');
+  revalidatePath('/');
+
+  if (beritaId !== undefined) {
+    revalidatePath(`/berita/${beritaId}`);
+    revalidatePath(`/admin/berita/edit/${beritaId}`);
+  }
+}
 
 // =================================================================
 // ACTION UNTUK MENGHAPUS BERITA
@@ -19,18 +67,14 @@ import type { UserRole } from "@/lib/auth/types";
  * @returns Objek yang menandakan keberhasilan atau kegagalan.
  */
 export async function deleteBeritaAction(beritaId: number, imageUrl: string): Promise<{ success: boolean; message?: string }> {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { success: false, message: "Sesi telah berakhir. Silakan login kembali." };
+    const auth = await requireAdminBeritaActor();
+    if (!auth.authorized) {
+        return { success: false, message: auth.message };
+    }
 
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-
-    if (!profile || !isRoleAuthorized(profile.role as UserRole, ['super_admin', 'admin', 'admin_tu'])) {
-        return { success: false, message: "Anda tidak memiliki wewenang untuk tindakan ini." };
+    const parsedId = beritaIdSchema.safeParse(beritaId);
+    if (!parsedId.success) {
+        return { success: false, message: "ID berita tidak valid." };
     }
 
     const admin = await createAdminClient();
@@ -60,7 +104,7 @@ export async function deleteBeritaAction(beritaId: number, imageUrl: string): Pr
         return { success: false, message: `Gagal menghapus data: ${dbError.message}` };
     }
 
-    revalidatePath('/admin/berita');
+    revalidateBeritaRoutes(beritaId);
     
     return { success: true, message: "Berita berhasil dihapus." };
 }
@@ -82,36 +126,91 @@ type UpdateBeritaData = {
  * Memperbarui data teks dari sebuah berita.
  */
 export async function updateBeritaAction(beritaId: number, dataToUpdate: UpdateBeritaData): Promise<{ success: boolean; message?: string }> {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { success: false, message: "Sesi telah berakhir. Silakan login kembali." };
+    const auth = await requireAdminBeritaActor();
+    if (!auth.authorized) {
+        return { success: false, message: auth.message };
+    }
 
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
+    const parsedId = beritaIdSchema.safeParse(beritaId);
+    if (!parsedId.success) {
+        return { success: false, message: "ID berita tidak valid." };
+    }
 
-    if (!profile || !isRoleAuthorized(profile.role as UserRole, ['super_admin', 'admin', 'admin_tu'])) {
-        return { success: false, message: "Anda tidak memiliki wewenang untuk tindakan ini." };
+    if (dataToUpdate.status !== undefined) {
+        const parsedStatus = beritaStatusSchema.safeParse(dataToUpdate.status);
+        if (!parsedStatus.success) {
+            return { success: false, message: "Status berita tidak valid." };
+        }
+    }
+
+    const parsedData = updateBeritaSchema.safeParse(dataToUpdate);
+    if (!parsedData.success) {
+        return { success: false, message: parsedData.error.issues[0]?.message || "Data berita tidak valid." };
     }
 
     const admin = await createAdminClient();
 
     const { error } = await admin
         .from('berita')
-        .update(dataToUpdate)
-        .eq('id', beritaId);
+        .update(parsedData.data)
+        .eq('id', parsedId.data);
     
     if (error) {
         console.error("Gagal memperbarui berita:", error);
         return { success: false, message: `Gagal memperbarui data: ${error.message}` };
     }
 
-    revalidatePath('/admin/berita');
-    revalidatePath(`/admin/berita/edit/${beritaId}`);
+    revalidateBeritaRoutes(parsedId.data);
 
     return { success: true, message: "Berita berhasil diperbarui." };
+}
+
+// =================================================================
+// ACTION UNTUK MEMPERBARUI STATUS BERITA (ARSIP / TERBIT / DRAFT)
+// =================================================================
+
+const STATUS_SUCCESS_MESSAGES: Record<BeritaStatus, string> = {
+    arsip: "Berita berhasil diarsipkan.",
+    terbit: "Berita berhasil diterbitkan kembali.",
+    draft: "Berita berhasil dipindahkan ke draft.",
+};
+
+/**
+ * Mengubah status berita secara cepat (mis. arsipkan atau terbitkan kembali).
+ */
+export async function updateBeritaStatusAction(
+    beritaId: number,
+    status: BeritaStatus
+): Promise<{ success: boolean; message?: string }> {
+    const auth = await requireAdminBeritaActor();
+    if (!auth.authorized) {
+        return { success: false, message: auth.message };
+    }
+
+    const parsedId = beritaIdSchema.safeParse(beritaId);
+    if (!parsedId.success) {
+        return { success: false, message: "ID berita tidak valid." };
+    }
+
+    const parsedStatus = beritaStatusSchema.safeParse(status);
+    if (!parsedStatus.success) {
+        return { success: false, message: "Status berita tidak valid." };
+    }
+
+    const admin = await createAdminClient();
+    const { error } = await admin
+        .from('berita')
+        .update({ status: parsedStatus.data })
+        .eq('id', parsedId.data);
+
+    if (error) {
+        console.error("Gagal memperbarui status berita:", error);
+        return { success: false, message: `Gagal memperbarui status berita: ${error.message}` };
+    }
+
+    revalidateBeritaRoutes(parsedId.data);
+
+    return { success: true, message: STATUS_SUCCESS_MESSAGES[parsedStatus.data] };
 }
 
 // =================================================================
@@ -122,36 +221,27 @@ export async function updateBeritaAction(beritaId: number, dataToUpdate: UpdateB
  * Membuat berita baru beserta upload gambar utama dan opsi tambah ke galeri.
  */
 export async function createBeritaAction(formData: FormData): Promise<{ success: boolean; message?: string }> {
-    const supabase = await createClient();
-
     try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-            return { success: false, message: "Sesi telah berakhir. Silakan login kembali." };
+        const auth = await requireAdminBeritaActor();
+        if (!auth.authorized) {
+            return { success: false, message: auth.message };
         }
-
-        const { data: profile } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .single();
-
-        if (!profile || !isRoleAuthorized(profile.role as UserRole, ['super_admin', 'admin', 'admin_tu'])) {
-            return { success: false, message: "Anda tidak memiliki wewenang untuk tindakan ini." };
-        }
-
-        const admin = await createAdminClient();
 
         const judul = (formData.get('judul') as string)?.trim();
         const ringkasan = (formData.get('ringkasan') as string)?.trim();
         const isiLengkap = (formData.get('isiLengkap') as string)?.trim();
-        const status = (formData.get('status') as string) || 'draft';
+        const rawStatus = (formData.get('status') as string) || 'draft';
         const tanggalTerbit = (formData.get('tanggalTerbit') as string) || new Date().toISOString().split('T')[0];
         const tambahkanKeGaleri = formData.get('tambahkanKeGaleri') === 'true';
         const imageFile = formData.get('image') as File | null;
 
         if (!judul || !ringkasan || !isiLengkap) {
             return { success: false, message: "Judul, ringkasan, dan isi berita wajib diisi." };
+        }
+
+        const parsedStatus = beritaStatusSchema.safeParse(rawStatus);
+        if (!parsedStatus.success) {
+            return { success: false, message: "Status berita tidak valid." };
         }
 
         if (!imageFile || imageFile.size === 0) {
@@ -161,6 +251,8 @@ export async function createBeritaAction(formData: FormData): Promise<{ success:
         if (imageFile.size > 10 * 1024 * 1024) {
             return { success: false, message: "Ukuran file gambar terlalu besar (maksimal 10MB)." };
         }
+
+        const admin = await createAdminClient();
 
         // Upload gambar ke Storage
         const fileName = `${Date.now()}-${imageFile.name.replace(/\s+/g, '_')}`;
@@ -186,8 +278,8 @@ export async function createBeritaAction(formData: FormData): Promise<{ success:
                 ringkasan,
                 isi_lengkap: isiLengkap,
                 image_url: publicUrl,
-                penulis_id: user.id,
-                status,
+                penulis_id: auth.userId,
+                status: parsedStatus.data,
                 tanggal_terbit: tanggalTerbit,
             });
 
@@ -208,9 +300,8 @@ export async function createBeritaAction(formData: FormData): Promise<{ success:
                 });
         }
 
-        revalidatePath('/admin/berita');
+        revalidateBeritaRoutes();
         revalidatePath('/galeri');
-        revalidatePath('/berita');
 
         return { success: true, message: "Berita berhasil ditambahkan." };
     } catch (err: unknown) {
@@ -232,20 +323,9 @@ export async function uploadBeritaInlineImageAction(
     formData: FormData
 ): Promise<{ success: boolean; url?: string; message?: string }> {
     try {
-        const supabase = await createClient();
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-            return { success: false, message: "Sesi telah berakhir. Silakan login kembali." };
-        }
-
-        const { data: profile } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .single();
-
-        if (!profile || !isRoleAuthorized(profile.role as UserRole, ['super_admin', 'admin', 'admin_tu'])) {
-            return { success: false, message: "Anda tidak memiliki wewenang untuk tindakan ini." };
+        const auth = await requireAdminBeritaActor();
+        if (!auth.authorized) {
+            return { success: false, message: auth.message };
         }
 
         const file = formData.get('image') as File | null;
@@ -281,6 +361,3 @@ export async function uploadBeritaInlineImageAction(
         return { success: false, message: msg };
     }
 }
-
-
-
