@@ -64,4 +64,88 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(res.success).toBe(false);
     expect(res.message).toContain('FORBIDDEN');
   });
+
+  it('master_kategori mutation actions should reject unauthorized/non-manager roles and require KATEGORI_ALLOWED_ROLES', async () => {
+    const { KATEGORI_ALLOWED_ROLES } = await import('@/lib/constants/kategori');
+    const {
+      listCategoriesAction,
+      createCategoryAction,
+      updateCategoryAction,
+      toggleCategoryActiveAction,
+      deleteCategoryAction,
+    } = await import('@/app/admin/actions/kategori');
+
+    expect(KATEGORI_ALLOWED_ROLES).toEqual(['super_admin', 'admin', 'admin_tu']);
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+    for (const disallowedRole of disallowedRoles) {
+      expect(KATEGORI_ALLOWED_ROLES).not.toContain(disallowedRole);
+    }
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const createRes = await createCategoryAction({
+        modul: 'galeri',
+        nama: 'Kegiatan Baru',
+        color_token: 'emerald',
+      });
+      expect(createRes.success).toBe(false);
+      expect(createRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const updateRes = await updateCategoryAction({
+        id: 'kat-1',
+        modul: 'galeri',
+        nama: 'Kegiatan Ubah',
+      });
+      expect(updateRes.success).toBe(false);
+      expect(updateRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const toggleRes = await toggleCategoryActiveAction({
+        id: 'kat-1',
+        modul: 'prestasi',
+        is_active: false,
+      });
+      expect(toggleRes.success).toBe(false);
+      expect(toggleRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const deleteRes = await deleteCategoryAction({
+        id: 'kat-1',
+        modul: 'ruang_perspektif',
+      });
+      expect(deleteRes.success).toBe(false);
+      expect(deleteRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+    const unauthCreateRes = await createCategoryAction({
+      modul: 'berita',
+      nama: 'Kegiatan Unauth',
+    });
+    expect(unauthCreateRes.success).toBe(false);
+    expect(unauthCreateRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const listRes = await listCategoriesAction('galeri');
+    expect(listRes.success).toBe(false);
+    expect(listRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith();
+  });
 });
