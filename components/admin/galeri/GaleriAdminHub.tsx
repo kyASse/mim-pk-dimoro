@@ -81,26 +81,35 @@ export default function GaleriAdminHub({
   // 1. Metric stats computation from the full dataset
   const stats = useMemo(() => {
     const total = items.length;
-    const belajar = items.filter((i) => i.kategori === 'Kegiatan Belajar').length;
-    const ibadah = items.filter((i) => i.kategori === 'Ibadah').length;
-    const acaraKreativitas = items.filter(
-      (i) => i.kategori !== 'Kegiatan Belajar' && i.kategori !== 'Ibadah',
+    const belajar = items.filter(
+      (i) => i.kategori?.trim().toLowerCase() === 'kegiatan belajar',
     ).length;
+    const ibadah = items.filter(
+      (i) => i.kategori?.trim().toLowerCase() === 'ibadah',
+    ).length;
+    const acaraKreativitas = items.filter((i) => {
+      const normalized = i.kategori?.trim().toLowerCase();
+      return normalized !== 'kegiatan belajar' && normalized !== 'ibadah';
+    }).length;
 
     return { total, belajar, ibadah, acaraKreativitas };
   }, [items]);
 
   // 2. Filtered list based on category & search query
   const filteredItems = useMemo(() => {
+    const normalizedSelected = selectedKategori.trim().toLowerCase();
     return items.filter((item) => {
       // Category filter
-      if (selectedKategori !== 'Semua' && item.kategori !== selectedKategori) {
+      if (
+        normalizedSelected !== 'semua' &&
+        (item.kategori?.trim().toLowerCase() ?? '') !== normalizedSelected
+      ) {
         return false;
       }
 
       // Search filter (keterangan)
       if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
+        const query = searchQuery.trim().toLowerCase();
         const matchesCaption = item.keterangan?.toLowerCase().includes(query);
         const matchesCategory = item.kategori?.toLowerCase().includes(query);
         if (!matchesCaption && !matchesCategory) {
@@ -117,6 +126,8 @@ export default function GaleriAdminHub({
     setSearchQuery('');
   };
 
+  const normalizedSelected = selectedKategori.trim().toLowerCase();
+
   return (
     <div className="space-y-6">
       {/* 1. Summary Metric Highlights Cards */}
@@ -126,7 +137,7 @@ export default function GaleriAdminHub({
           onClick={() => setSelectedKategori('Semua')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-primary/50',
-            selectedKategori === 'Semua'
+            normalizedSelected === 'semua'
               ? 'border-primary/60 bg-primary/5 dark:bg-primary/10'
               : 'border-border/80 bg-card'
           )}
@@ -152,7 +163,7 @@ export default function GaleriAdminHub({
           onClick={() => setSelectedKategori('Kegiatan Belajar')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-sky-500/50',
-            selectedKategori === 'Kegiatan Belajar'
+            normalizedSelected === 'kegiatan belajar'
               ? 'border-sky-500/60 bg-sky-500/5 dark:bg-sky-500/10'
               : 'border-border/80 bg-card'
           )}
@@ -178,7 +189,7 @@ export default function GaleriAdminHub({
           onClick={() => setSelectedKategori('Ibadah')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-emerald-500/50',
-            selectedKategori === 'Ibadah'
+            normalizedSelected === 'ibadah'
               ? 'border-emerald-500/60 bg-emerald-500/5 dark:bg-emerald-500/10'
               : 'border-border/80 bg-card'
           )}
@@ -204,7 +215,7 @@ export default function GaleriAdminHub({
           onClick={() => setSelectedKategori('Acara Khusus')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-amber-500/50',
-            selectedKategori === 'Acara Khusus'
+            normalizedSelected === 'acara khusus'
               ? 'border-amber-500/60 bg-amber-500/5 dark:bg-amber-500/10'
               : 'border-border/80 bg-card'
           )}
@@ -231,11 +242,14 @@ export default function GaleriAdminHub({
         {/* Category Swipeable Pill Tabs */}
         <div className="flex items-center gap-1.5 p-1 bg-muted/60 dark:bg-muted/30 border border-border/60 rounded-xl overflow-x-auto scrollbar-none">
           {tabs.map((kat) => {
-            const isActive = selectedKategori === kat;
+            const normalizedKat = kat.trim().toLowerCase();
+            const isActive = selectedKategori.trim().toLowerCase() === normalizedKat;
             const count =
-              kat === 'Semua'
+              normalizedKat === 'semua'
                 ? items.length
-                : items.filter((i) => i.kategori === kat).length;
+                : items.filter(
+                    (i) => (i.kategori?.trim().toLowerCase() ?? '') === normalizedKat,
+                  ).length;
 
             return (
               <Button

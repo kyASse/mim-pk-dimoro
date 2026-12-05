@@ -115,7 +115,9 @@ export function DynamicCategoryCombobox({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (isOpen && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
         setIsOpen(false);
       }
     };
@@ -132,12 +134,12 @@ export function DynamicCategoryCombobox({
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('mousedown', handleOutsideEvent);
     document.addEventListener('click', handleOutsideEvent);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('mousedown', handleOutsideEvent);
       document.removeEventListener('click', handleOutsideEvent);
     };
@@ -371,7 +373,7 @@ export function DynamicCategoryCombobox({
                     style={{ backgroundColor: currentColorStyle.dotColor }}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{`${trimmedValue} • Nonaktif`}</span>
+                  <span className="truncate">{`${matchedCurrent?.nama ?? trimmedValue} • Nonaktif`}</span>
                 </span>
                 <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </button>

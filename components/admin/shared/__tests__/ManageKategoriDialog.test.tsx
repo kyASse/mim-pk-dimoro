@@ -368,4 +368,62 @@ describe('ManageKategoriDialog', () => {
     });
     expect(toast.error).toHaveBeenCalledWith('Duplikat kategori');
   });
+
+  it('shows Memeriksa... and disables Edit, Nonaktifkan/Aktifkan, and Hapus while usageCount is loading, then enables them after usageCount: 0 resolves', async () => {
+    let resolveList!: (val: { success: boolean; data: MasterKategoriRecord[] }) => void;
+    const pendingPromise = new Promise<{ success: boolean; data: MasterKategoriRecord[] }>(
+      (resolve) => {
+        resolveList = resolve;
+      },
+    );
+    vi.mocked(listCategoriesAction).mockReturnValueOnce(pendingPromise);
+
+    const initialWithoutUsage: MasterKategoriRecord[] = [
+      {
+        id: 'cat-pending',
+        modul: 'galeri',
+        nama: 'Acara Khusus',
+        slug: 'acara-khusus',
+        warna: '#d97706',
+        color_token: 'amber',
+        urutan: 1,
+        is_active: true,
+      },
+    ];
+
+    render(
+      <ManageKategoriDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        modul="galeri"
+        initialCategories={initialWithoutUsage}
+      />,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    const row = within(dialog).getByTestId('manage-kategori-row-cat-pending');
+
+    expect(within(row).getByText('Memeriksa...')).toBeInTheDocument();
+    expect(within(row).queryByText('0 dipakai')).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /edit acara khusus/i })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: /nonaktifkan acara khusus/i })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: /hapus acara khusus/i })).toBeDisabled();
+
+    resolveList({
+      success: true,
+      data: [
+        {
+          ...initialWithoutUsage[0],
+          usageCount: 0,
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(within(row).getByText('0 dipakai')).toBeInTheDocument();
+    });
+    expect(within(row).getByRole('button', { name: /edit acara khusus/i })).toBeEnabled();
+    expect(within(row).getByRole('button', { name: /nonaktifkan acara khusus/i })).toBeEnabled();
+    expect(within(row).getByRole('button', { name: /hapus acara khusus/i })).toBeEnabled();
+  });
 });

@@ -431,8 +431,9 @@ export function ManageKategoriDialog({
             ) : (
               visibleCategories.map((item) => {
                 const active = isKategoriActive(item);
+                const isUsageLoading = isLoading || item.usageCount === undefined;
                 const usageCount = item.usageCount ?? 0;
-                const isInUse = usageCount > 0;
+                const isInUse = !isUsageLoading && usageCount > 0;
                 const isEditing = editingId === item.id;
                 const isBusy = pendingActionId === item.id;
                 const colorStyle = getKategoriColorStyle(
@@ -564,7 +565,7 @@ export function ManageKategoriDialog({
                             variant="secondary"
                             className="text-xs font-normal shrink-0"
                           >
-                            {`${usageCount} dipakai`}
+                            {isUsageLoading ? 'Memeriksa...' : `${usageCount} dipakai`}
                           </Badge>
                           {!active && (
                             <Badge
@@ -581,7 +582,7 @@ export function ManageKategoriDialog({
                             type="button"
                             variant="outline"
                             size="sm"
-                            disabled={Boolean(pendingActionId)}
+                            disabled={isUsageLoading || Boolean(pendingActionId)}
                             onClick={() => handleStartEdit(item)}
                             aria-label={`Edit ${item.nama}`}
                             className="h-10 text-sm sm:h-9 sm:text-xs gap-1"
@@ -594,7 +595,7 @@ export function ManageKategoriDialog({
                             type="button"
                             variant="outline"
                             size="sm"
-                            disabled={Boolean(pendingActionId)}
+                            disabled={isUsageLoading || Boolean(pendingActionId)}
                             onClick={() => void handleToggleActive(item)}
                             aria-label={
                               active
@@ -626,11 +627,13 @@ export function ManageKategoriDialog({
                             type="button"
                             variant="outline"
                             size="sm"
-                            disabled={isInUse || Boolean(pendingActionId)}
+                            disabled={isUsageLoading || isInUse || Boolean(pendingActionId)}
                             title={
-                              isInUse
-                                ? `Tidak dapat dihapus karena masih dipakai oleh ${usageCount} data`
-                                : `Hapus kategori ${item.nama}`
+                              isUsageLoading
+                                ? 'Memeriksa penggunaan kategori...'
+                                : isInUse
+                                  ? `Tidak dapat dihapus karena masih dipakai oleh ${usageCount} data`
+                                  : `Hapus kategori ${item.nama}`
                             }
                             onClick={() => setDeleteTarget(item)}
                             aria-label={`Hapus ${item.nama}`}

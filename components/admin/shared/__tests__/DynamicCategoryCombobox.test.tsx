@@ -226,6 +226,20 @@ describe('DynamicCategoryCombobox', () => {
     const unknownOption = screen.getByRole('option', { name: /Kategori Historis • Nonaktif/i });
     expect(unknownOption).toBeDisabled();
     expect(onChange).not.toHaveBeenCalled();
+
+    rerender(
+      <DynamicCategoryCombobox
+        modul="galeri"
+        name="kategori"
+        value="bermain lama"
+        categories={mockCategories}
+        onChange={onChange}
+      />,
+    );
+
+    expect(screen.getByRole('combobox')).toHaveTextContent('Bermain Lama');
+    const casingMatchOption = screen.getByRole('option', { name: 'Bermain Lama • Nonaktif' });
+    expect(casingMatchOption).toBeDisabled();
   });
 
   it('adds a new category inline without nested <form>, supports 13 color dots when showColorPicker=true, and selects it', async () => {

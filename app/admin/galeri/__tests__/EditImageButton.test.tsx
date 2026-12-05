@@ -187,4 +187,37 @@ describe('EditImageButton', () => {
     });
     expect(screen.getByRole('combobox')).toHaveTextContent('Tahfidz');
   });
+
+  it('closes only the category combobox dropdown on Escape without closing the Edit Informasi Foto dialog', () => {
+    render(
+      <EditImageButton
+        galeriId={42}
+        imageUrl="https://example.com/foto.jpg"
+        keterangan="Keterangan Awal"
+        kategori="Kegiatan Belajar"
+        categories={mockCategories}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /edit/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    const captionInput = screen.getByLabelText(/keterangan \/ judul foto/i) as HTMLInputElement;
+    fireEvent.change(captionInput, { target: { value: 'Draft Belum Disimpan' } });
+
+    const combobox = screen.getByRole('combobox');
+    fireEvent.click(combobox);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText(/cari kategori/i);
+    fireEvent.keyDown(searchInput, { key: 'Escape', code: 'Escape' });
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(captionInput.value).toBe('Draft Belum Disimpan');
+
+    // Pressing Escape a second time (now that combobox is closed) closes the parent dialog
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

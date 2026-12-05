@@ -266,4 +266,35 @@ describe('GaleriAdminHub', () => {
     expect(tableBadge).toBeDefined();
     expect(screen.getByTestId('edit-btn-11').getAttribute('data-category-count')).toBe('5');
   });
+
+  it('normalizes whitespace and casing when counting stats, tab badges, and filtering items', () => {
+    const messyItems: GaleriItem[] = [
+      {
+        id: 21,
+        image_url: 'https://example.com/ibadah-messy.jpg',
+        keterangan: 'Kultum Pagi Siswa',
+        kategori: '  ibadah ',
+      },
+      {
+        id: 22,
+        image_url: 'https://example.com/kbm-messy.jpg',
+        keterangan: 'Praktik Membaca',
+        kategori: ' kegiatan belajar ',
+      },
+    ];
+
+    render(<GaleriAdminHub items={messyItems} initialCategories={customCategories} />);
+
+    expect(screen.getByTestId('stat-total-count').textContent).toBe('2');
+    expect(screen.getByTestId('stat-belajar-count').textContent).toBe('1');
+    expect(screen.getByTestId('stat-ibadah-count').textContent).toBe('1');
+    expect(screen.getByTestId('stat-acara-count').textContent).toBe('0');
+
+    const ibadahTab = screen.getByRole('button', { name: /^Ibadah/i });
+    expect(ibadahTab).toHaveTextContent('1');
+
+    fireEvent.click(ibadahTab);
+    expect(screen.getByText('Kultum Pagi Siswa')).toBeInTheDocument();
+    expect(screen.queryByText('Praktik Membaca')).not.toBeInTheDocument();
+  });
 });

@@ -60,7 +60,10 @@ export function getCategoryBadgeClass(
   kategori: string | null,
   categories?: MasterKategoriRecord[],
 ): string {
-  return getKategoriBadgeClasses(kategori, categories);
+  return getKategoriBadgeClasses(
+    kategori,
+    categories ?? DEFAULT_GALERI_CATEGORIES,
+  );
 }
 
 export default function GaleriCard({
