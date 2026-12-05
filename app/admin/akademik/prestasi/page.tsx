@@ -6,6 +6,7 @@ import { Plus, ChevronRight, Home, ArrowLeft, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PrestasiManagement, { type PrestasiItem } from "@/components/admin/akademik/prestasi/PrestasiManagement";
 import { SCHOOL_NAME } from "@/lib/school-config";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 export const dynamic = "force-dynamic";
 
@@ -21,11 +22,14 @@ export default async function AdminPrestasiPage() {
     } = await supabase.auth.getUser();
     if (!user) return redirect("/auth/login");
 
-    const { data: prestasiData, error } = await supabase
-        .from("prestasi")
-        .select("*")
-        .order("tahun", { ascending: false })
-        .order("created_at", { ascending: false });
+    const [{ data: prestasiData, error }, categories] = await Promise.all([
+        supabase
+            .from("prestasi")
+            .select("*")
+            .order("tahun", { ascending: false })
+            .order("created_at", { ascending: false }),
+        getCategoriesByModul("prestasi", { includeInactive: true }),
+    ]);
 
     if (error) {
         console.error("Error fetching prestasi:", error);
@@ -36,6 +40,7 @@ export default async function AdminPrestasiPage() {
         tahun: row.tahun,
         nama_prestasi: row.nama_prestasi,
         tingkat: row.tingkat,
+        kategori: row.kategori ?? null,
         nama_siswa: row.nama_siswa,
         deskripsi: row.deskripsi,
         dokumentasi_url: row.dokumentasi_url,
@@ -108,6 +113,7 @@ export default async function AdminPrestasiPage() {
             <PrestasiManagement
                 initialData={items}
                 currentYear={new Date().getFullYear()}
+                categories={categories}
             />
         </div>
     );

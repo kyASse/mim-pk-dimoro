@@ -6,9 +6,10 @@ import { updateGaleriAction } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
+import { DynamicCategoryCombobox } from "@/components/admin/shared/DynamicCategoryCombobox";
+import type { MasterKategoriRecord } from "@/lib/utils/kategori";
 import { Edit, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,24 +18,28 @@ type Props = {
     imageUrl: string;
     keterangan: string | null;
     kategori: string | null;
+    categories?: MasterKategoriRecord[];
+    onCategoriesChange?: (next: MasterKategoriRecord[]) => void;
     onUpdated?: () => void;
 };
 
-const kategoriPilihan = [
-    "Kegiatan Belajar",
-    "Bermain",
-    "Seni & Kreativitas",
-    "Ibadah",
-    "Acara Khusus"
-];
-
-export default function EditImageButton({ galeriId, imageUrl, keterangan, kategori, onUpdated }: Props) {
+export default function EditImageButton({
+    galeriId,
+    imageUrl,
+    keterangan,
+    kategori,
+    categories,
+    onCategoriesChange,
+    onUpdated,
+}: Props) {
     const [open, setOpen] = useState(false);
     const [newKeterangan, setNewKeterangan] = useState(keterangan || "");
     const [newKategori, setNewKategori] = useState(kategori || "");
     const [newImage, setNewImage] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+
+    const kategoriSelectId = `kategori-select-${galeriId}`;
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -47,12 +52,18 @@ export default function EditImageButton({ galeriId, imageUrl, keterangan, katego
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const trimmedKategori = newKategori.trim();
+        if (!trimmedKategori) {
+            toast.error("Kategori foto wajib dipilih.");
+            return;
+        }
+
         setIsSaving(true);
 
         try {
             const result = await updateGaleriAction(galeriId, {
                 keterangan: newKeterangan,
-                kategori: newKategori,
+                kategori: trimmedKategori,
                 image: newImage,
             });
 
@@ -82,14 +93,12 @@ export default function EditImageButton({ galeriId, imageUrl, keterangan, katego
 
     const handleOpenChange = (newOpen: boolean) => {
         setOpen(newOpen);
-        if (!newOpen) {
-            setNewKeterangan(keterangan || "");
-            setNewKategori(kategori || "");
-            setNewImage(null);
-            if (imagePreview) {
-                URL.revokeObjectURL(imagePreview);
-                setImagePreview(null);
-            }
+        setNewKeterangan(keterangan || "");
+        setNewKategori(kategori || "");
+        setNewImage(null);
+        if (imagePreview) {
+            URL.revokeObjectURL(imagePreview);
+            setImagePreview(null);
         }
     };
 
@@ -147,7 +156,7 @@ export default function EditImageButton({ galeriId, imageUrl, keterangan, katego
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
                             onChange={handleImageChange}
-                            className="h-9 text-xs file:text-xs file:font-medium file:text-foreground cursor-pointer"
+                            className="h-10 text-sm sm:h-9 sm:text-xs file:text-xs file:font-medium file:text-foreground cursor-pointer"
                         />
                     </div>
 
@@ -163,27 +172,24 @@ export default function EditImageButton({ galeriId, imageUrl, keterangan, katego
                             onChange={(e) => setNewKeterangan(e.target.value)}
                             required
                             placeholder="Masukkan keterangan gambar"
-                            className="h-9 text-xs"
+                            className="h-10 text-sm sm:h-9 sm:text-xs"
                         />
                     </div>
 
                     {/* Kategori Select */}
                     <div className="space-y-1.5">
-                        <Label htmlFor="kategori-select" className="text-xs font-medium text-foreground">
+                        <Label htmlFor={kategoriSelectId} className="text-xs font-medium text-foreground">
                             Kategori Foto
                         </Label>
-                        <Select value={newKategori} onValueChange={setNewKategori} required>
-                            <SelectTrigger id="kategori-select" className="h-9 text-xs">
-                                <SelectValue placeholder="Pilih kategori" />
-                            </SelectTrigger>
-                            <SelectContent className="bg-popover border-border">
-                                {kategoriPilihan.map((kat) => (
-                                    <SelectItem key={kat} value={kat} className="text-xs">
-                                        {kat}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        <DynamicCategoryCombobox
+                            id={kategoriSelectId}
+                            modul="galeri"
+                            value={newKategori}
+                            onChange={setNewKategori}
+                            categories={categories}
+                            onCategoriesChange={onCategoriesChange}
+                            placeholder="Pilih kategori"
+                        />
                     </div>
 
                     {/* Actions */}

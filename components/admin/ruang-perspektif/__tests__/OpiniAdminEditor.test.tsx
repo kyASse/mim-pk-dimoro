@@ -3,9 +3,18 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import OpiniAdminEditor from "../OpiniAdminEditor";
 import { updateOpiniContentAction } from "@/app/admin/ruang-perspektif/actions";
 import { OpiniPerspektif } from "@/lib/types/ruang-perspektif";
+import type { MasterKategoriRecord } from "@/lib/utils/kategori";
 
 vi.mock("@/app/admin/ruang-perspektif/actions", () => ({
   updateOpiniContentAction: vi.fn(),
+}));
+
+vi.mock("@/app/admin/actions/kategori", () => ({
+  listCategoriesAction: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  createCategoryAction: vi.fn(),
+  updateCategoryAction: vi.fn(),
+  toggleCategoryActiveAction: vi.fn(),
+  deleteCategoryAction: vi.fn(),
 }));
 
 vi.mock("sonner", () => ({
@@ -101,5 +110,93 @@ describe("OpiniAdminEditor", () => {
         })
       );
     });
+  });
+
+  it("renders DynamicCategoryCombobox with categories prop and allows selecting a dynamic category", async () => {
+    vi.mocked(updateOpiniContentAction).mockResolvedValue({ success: true });
+    const categories: MasterKategoriRecord[] = [
+      {
+        id: "kat-1",
+        modul: "ruang_perspektif",
+        nama: "Pendidikan & Karakter",
+        slug: "pendidikan-karakter",
+        warna: "#16a34a",
+        color_token: "emerald",
+        urutan: 1,
+        is_active: true,
+      },
+      {
+        id: "kat-2",
+        modul: "ruang_perspektif",
+        nama: "Teknologi Pendidikan",
+        slug: "teknologi-pendidikan",
+        warna: "#0891b2",
+        color_token: "cyan",
+        urutan: 2,
+        is_active: true,
+      },
+    ];
+
+    render(<OpiniAdminEditor opini={mockOpini} categories={categories} />);
+
+    const combobox = screen.getByRole("combobox");
+    expect(combobox).toBeDefined();
+    expect(document.querySelector("select")).toBeNull();
+
+    fireEvent.click(combobox);
+    const dynamicOption = screen.getByRole("option", { name: "Teknologi Pendidikan" });
+    fireEvent.click(dynamicOption);
+
+    fireEvent.click(screen.getByRole("button", { name: /Simpan Draf/i }));
+
+    await waitFor(() => {
+      expect(updateOpiniContentAction).toHaveBeenCalledWith(
+        "op-1",
+        expect.objectContaining({
+          kategori: "Teknologi Pendidikan",
+        }),
+      );
+    });
+  });
+
+  it("safely renders historical inactive category with Nonaktif label in DynamicCategoryCombobox", () => {
+    const inactiveCategoryOpini: OpiniPerspektif = {
+      ...mockOpini,
+      kategori: "Opini Historis Nonaktif",
+    };
+    const categories: MasterKategoriRecord[] = [
+      {
+        id: "kat-active",
+        modul: "ruang_perspektif",
+        nama: "Pendidikan & Karakter",
+        slug: "pendidikan-karakter",
+        warna: "#16a34a",
+        color_token: "emerald",
+        urutan: 1,
+        is_active: true,
+      },
+      {
+        id: "kat-inactive",
+        modul: "ruang_perspektif",
+        nama: "Opini Historis Nonaktif",
+        slug: "opini-historis-nonaktif",
+        warna: "#64748b",
+        color_token: "slate",
+        urutan: 99,
+        is_active: false,
+      },
+    ];
+
+    render(<OpiniAdminEditor opini={inactiveCategoryOpini} categories={categories} />);
+
+    const combobox = screen.getByRole("combobox");
+    expect(combobox.textContent).toContain("Opini Historis Nonaktif");
+
+    fireEvent.click(combobox);
+    const inactiveOption = screen.getByRole("option", {
+      name: /Opini Historis Nonaktif • Nonaktif/i,
+    }) as HTMLButtonElement;
+    expect(inactiveOption).toBeDefined();
+    expect(inactiveOption.disabled).toBe(true);
   });
 });

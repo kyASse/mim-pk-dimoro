@@ -3,17 +3,51 @@
 import { motion, useReducedMotion } from "motion/react";
 import { Award, Trophy, Medal, Star, Crown, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { Badge } from "@/components/ui/badge";
+import {
+    DEFAULT_KATEGORI_BY_MODUL,
+    KATEGORI_COLOR_TOKENS,
+} from "@/lib/constants/kategori";
+import {
+    getKategoriBadgeClasses,
+    type MasterKategoriRecord,
+} from "@/lib/utils/kategori";
+import { cn } from "@/lib/utils";
 
 type Prestasi = {
     nama_prestasi: string;
     tingkat: string;
     tahun: number;
+    kategori?: string | null;
     nama_siswa?: string | null;
     deskripsi?: string | null;
     dokumentasi_url?: string | null;
 };
+
+interface AchievementsProps {
+    categories?: MasterKategoriRecord[];
+}
+
+function getAchievementKategoriBadgeClass(
+    kategori: string,
+    categories?: MasterKategoriRecord[],
+): string {
+    if (categories !== undefined) {
+        return getKategoriBadgeClasses(kategori, categories);
+    }
+
+    const normalized = kategori.trim().toLowerCase();
+    const defaultMatch = DEFAULT_KATEGORI_BY_MODUL.prestasi.find(
+        (item) => item.nama.trim().toLowerCase() === normalized,
+    );
+    if (defaultMatch) {
+        return KATEGORI_COLOR_TOKENS[defaultMatch.color_token].badgeClass;
+    }
+
+    return getKategoriBadgeClasses(kategori);
+}
 
 function getAchievementImageUrl(path?: string | null): string | null {
     if (!path) return null;
@@ -66,9 +100,10 @@ function getTingkatStyle(tingkat: string, index: number) {
     };
 }
 
-export default function Achievements() {
+export default function Achievements({ categories }: AchievementsProps = {}) {
     const [prestasi, setPrestasi] = useState<Prestasi[]>([]);
     const [loading, setLoading] = useState(true);
+    const [selectedKategori, setSelectedKategori] = useState<string>("Semua");
     const shouldReduceMotion = useReducedMotion();
 
     useEffect(() => {
@@ -93,7 +128,28 @@ export default function Achievements() {
         fetchData();
     }, []);
 
-    const groupedPrestasi = prestasi.reduce<Record<number, Prestasi[]>>((acc, curr) => {
+    const categoryTabs = useMemo(() => {
+        const seen = new Map<string, string>();
+        for (const item of prestasi) {
+            const trimmed = item.kategori?.trim();
+            if (!trimmed) continue;
+            const key = trimmed.toLowerCase();
+            if (!seen.has(key)) {
+                seen.set(key, trimmed);
+            }
+        }
+        return Array.from(seen.values());
+    }, [prestasi]);
+
+    const filteredPrestasi = useMemo(() => {
+        if (selectedKategori === "Semua") return prestasi;
+        const target = selectedKategori.trim().toLowerCase();
+        return prestasi.filter(
+            (item) => (item.kategori || "").trim().toLowerCase() === target,
+        );
+    }, [prestasi, selectedKategori]);
+
+    const groupedPrestasi = filteredPrestasi.reduce<Record<number, Prestasi[]>>((acc, curr) => {
         if (!acc[curr.tahun]) {
             acc[curr.tahun] = [];
         }
@@ -127,6 +183,38 @@ export default function Achievements() {
                 </div>
 
                 <div className="max-w-5xl mx-auto space-y-12">
+                    {!loading && categoryTabs.length > 0 && (
+                        <div className="overflow-x-auto pb-1 scrollbar-none">
+                            <div
+                                role="group"
+                                aria-label="Filter kategori prestasi"
+                                className="flex items-center justify-start sm:justify-center gap-2 min-w-max"
+                            >
+                                {["Semua", ...categoryTabs].map((kat) => {
+                                    const isActive =
+                                        selectedKategori.trim().toLowerCase() ===
+                                        kat.trim().toLowerCase();
+                                    return (
+                                        <button
+                                            key={kat}
+                                            type="button"
+                                            onClick={() => setSelectedKategori(kat)}
+                                            aria-pressed={isActive}
+                                            className={cn(
+                                                "shrink-0 whitespace-nowrap min-w-max px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all border",
+                                                isActive
+                                                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                                                    : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted/60 border-border",
+                                            )}
+                                        >
+                                            {kat}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
                     {loading ? (
                         <div className="space-y-6 animate-pulse" data-testid="achievements-skeleton">
                             <div className="flex items-center gap-3">
@@ -221,13 +309,27 @@ export default function Achievements() {
                                                                 <IconComponent className="w-5 h-5" />
                                                             </div>
                                                             <div className="flex-1 min-w-0">
-                                                                <div className="mb-1.5">
+                                                                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                                                                     <span
                                                                         className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${style.badgeClass}`}
                                                                     >
                                                                         <Medal className="w-3 h-3" />
                                                                         Tingkat {item.tingkat}
                                                                     </span>
+                                                                    {item.kategori?.trim() && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className={cn(
+                                                                                "text-[11px] font-semibold px-2.5 py-0.5 rounded-full",
+                                                                                getAchievementKategoriBadgeClass(
+                                                                                    item.kategori,
+                                                                                    categories,
+                                                                                ),
+                                                                            )}
+                                                                        >
+                                                                            {item.kategori.trim()}
+                                                                        </Badge>
+                                                                    )}
                                                                 </div>
 
                                                                 <h4 className="text-base font-bold text-foreground leading-snug group-hover:text-primary transition-colors">

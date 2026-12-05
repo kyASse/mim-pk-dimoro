@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAdminOpinionById } from "@/lib/services/ruang-perspektif";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 import { generateWhatsAppUrl } from "@/lib/utils/ruang-perspektif";
 import { SCHOOL_DOMAIN } from "@/lib/school-config";
 import OpiniAdminDossier from "@/components/admin/ruang-perspektif/OpiniAdminDossier";
@@ -19,7 +20,10 @@ export default async function AdminOpiniDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const opini = await getAdminOpinionById(id);
+  const [opini, categories] = await Promise.all([
+    getAdminOpinionById(id),
+    getCategoriesByModul("ruang_perspektif", { includeInactive: true }),
+  ]);
 
   if (!opini) {
     notFound();
@@ -45,7 +49,7 @@ export default async function AdminOpiniDetailPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2">
-          <OpiniAdminEditor opini={opini} />
+          <OpiniAdminEditor opini={opini} categories={categories} />
         </div>
         <div className="space-y-6">
           <OpiniAdminDossier opini={opini} whatsappUrl={whatsappUrl} />

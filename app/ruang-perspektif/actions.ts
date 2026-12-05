@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { opiniSubmissionSchema } from "@/lib/validations/ruang-perspektif";
 import { generateOpiniSlug } from "@/lib/utils/ruang-perspektif";
+import { isValidActiveCategoryForModul } from "@/lib/services/kategori";
 
 const ALLOWED_IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -33,6 +34,17 @@ export async function submitOpiniAction(
     if (!validated.success) {
       const firstError = validated.error.errors[0]?.message || "Data naskah tidak valid";
       return { success: false, error: firstError };
+    }
+
+    const isValidCategory = await isValidActiveCategoryForModul(
+      "ruang_perspektif",
+      validated.data.kategori,
+    );
+    if (!isValidCategory) {
+      return {
+        success: false,
+        error: "Kategori opini tidak valid atau sudah tidak aktif.",
+      };
     }
 
     const supabase = await createClient();

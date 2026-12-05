@@ -43,6 +43,7 @@ import {
   VisionMissionContent,
   SchoolIdentityContent,
 } from "@/lib/types/content";
+import type { MasterKategoriRecord } from "@/lib/utils/kategori";
 
 // Sticky quick-nav items configuration
 const QUICK_NAV_ITEMS: SubNavItem[] = [
@@ -118,12 +119,14 @@ interface TentangKamiContentProps {
   headmaster: HeadmasterContent;
   visionMission: VisionMissionContent;
   identity: SchoolIdentityContent;
+  prestasiCategories?: MasterKategoriRecord[];
 }
 
 export default function TentangKamiContent({
   headmaster,
   visionMission,
   identity,
+  prestasiCategories,
 }: TentangKamiContentProps) {
   const shouldReduceMotion = useReducedMotion();
 
@@ -421,7 +424,7 @@ export default function TentangKamiContent({
       </section>
 
       {/* Section 7: Prestasi & Capaian */}
-      <Achievements />
+      <Achievements categories={prestasiCategories} />
 
       {/* Section 8: CTA Pendaftaran */}
       <section

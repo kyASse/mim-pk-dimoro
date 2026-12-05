@@ -2,7 +2,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/guards";
+import { requireAdminSession } from "@/lib/auth/guard";
 import type { UserRole } from "@/lib/auth/types";
+import { KATEGORI_ALLOWED_ROLES } from "@/lib/constants/kategori";
 import { revalidatePath } from "next/cache";
 import { extractStoragePath } from "@/lib/utils/storage";
 import {
@@ -227,67 +229,99 @@ export async function updateCatatanSppAction(formData: FormData): Promise<{ succ
 
 // --- ACTIONS UNTUK PRESTASI ---
 
+function getErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof Error && error.message) {
+        return error.message;
+    }
+    if (
+        typeof error === 'object' &&
+        error !== null &&
+        'message' in error &&
+        typeof (error as { message: unknown }).message === 'string' &&
+        (error as { message: string }).message
+    ) {
+        return (error as { message: string }).message;
+    }
+    return fallback;
+}
+
 // CREATE
 export async function createPrestasiAction(prevState: unknown, formData: FormData): Promise<{ success: boolean; message?: string }> {
-    const supabase = await createClient();
-    const tahunStr = formData.get('tahun') as string;
-    const nama_prestasi = (formData.get('nama_prestasi') as string)?.trim();
-    const tingkat = (formData.get('tingkat') as string)?.trim();
-    const deskripsi = (formData.get('deskripsi') as string)?.trim() || null;
-    const nama_siswa = (formData.get('nama_siswa') as string)?.trim();
-    const tahun = parseInt(tahunStr, 10);
+    try {
+        await requireAdminSession(KATEGORI_ALLOWED_ROLES);
+        const supabase = await createClient();
+        const tahunStr = formData.get('tahun') as string;
+        const nama_prestasi = (formData.get('nama_prestasi') as string)?.trim();
+        const tingkat = (formData.get('tingkat') as string)?.trim();
+        const deskripsi = (formData.get('deskripsi') as string)?.trim() || null;
+        const nama_siswa = (formData.get('nama_siswa') as string)?.trim();
+        const kategoriRaw = formData.get('kategori');
+        const kategori = typeof kategoriRaw === 'string' ? kategoriRaw.trim() || null : null;
+        const tahun = parseInt(tahunStr, 10);
 
-    if (!tahunStr || isNaN(tahun) || !nama_prestasi || !tingkat || !nama_siswa) {
-        return { success: false, message: 'Harap isi semua kolom wajib dengan benar.' };
-    }
-
-    let dokumentasi_url: string | null = null;
-    const imageFile = formData.get('image') as File | null;
-    if (imageFile && imageFile.size > 0 && typeof imageFile.name === 'string') {
-        if (imageFile.size > 5 * 1024 * 1024) {
-            return { success: false, message: 'Ukuran file gambar terlalu besar (maksimal 5MB).' };
+        if (!tahunStr || isNaN(tahun) || !nama_prestasi || !tingkat || !nama_siswa) {
+            return { success: false, message: 'Harap isi semua kolom wajib dengan benar.' };
         }
-        const sanitizedName = imageFile.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-        const filePath = 'uploads/' + Date.now() + '_' + sanitizedName;
-        const { error: uploadError } = await supabase.storage
-            .from('dokumentasi-prestasi')
-            .upload(filePath, imageFile);
-        if (uploadError) {
-            console.error('Error uploading prestasi image:', uploadError);
-            return { success: false, message: `Gagal mengunggah foto: ${uploadError.message}` };
+
+        let dokumentasi_url: string | null = null;
+        const imageFile = formData.get('image') as File | null;
+        if (imageFile && imageFile.size > 0 && typeof imageFile.name === 'string') {
+            if (imageFile.size > 5 * 1024 * 1024) {
+                return { success: false, message: 'Ukuran file gambar terlalu besar (maksimal 5MB).' };
+            }
+            const sanitizedName = imageFile.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            const filePath = 'uploads/' + Date.now() + '_' + sanitizedName;
+            const { error: uploadError } = await supabase.storage
+                .from('dokumentasi-prestasi')
+                .upload(filePath, imageFile);
+            if (uploadError) {
+                console.error('Error uploading prestasi image:', uploadError);
+                return { success: false, message: `Gagal mengunggah foto: ${uploadError.message}` };
+            }
+            dokumentasi_url = filePath;
         }
-        dokumentasi_url = filePath;
+
+        const data = {
+            tahun,
+            nama_prestasi,
+            tingkat,
+            deskripsi,
+            nama_siswa,
+            kategori,
+            dokumentasi_url,
+        };
+        const { error } = await supabase.from('prestasi').insert(data);
+        if (error) { return { success: false, message: `Gagal membuat prestasi: ${error.message}` }; }
+
+        revalidatePath('/admin/akademik');
+        revalidatePath('/admin/akademik/prestasi');
+        revalidatePath('/tentang-kami');
+        return { success: true, message: "Prestasi berhasil ditambahkan." };
+    } catch (error: unknown) {
+        return {
+            success: false,
+            message: getErrorMessage(error, 'Gagal membuat prestasi.'),
+        };
     }
-
-    const data = {
-        tahun,
-        nama_prestasi,
-        tingkat,
-        deskripsi,
-        nama_siswa,
-        dokumentasi_url,
-    };
-    const { error } = await supabase.from('prestasi').insert(data);
-    if (error) { return { success: false, message: `Gagal membuat prestasi: ${error.message}` }; }
-
-    revalidatePath('/admin/akademik');
-    revalidatePath('/admin/akademik/prestasi');
-    return { success: true, message: "Prestasi berhasil ditambahkan." };
 }
 
 // UPDATE
 export async function updatePrestasiAction(prestasiId: number, formData: FormData): Promise<{ success: boolean; message?: string }> {
-    const supabase = await createClient();
-    const action = formData.get('action') as string;
-
     try {
+        await requireAdminSession(KATEGORI_ALLOWED_ROLES);
+        const supabase = await createClient();
+        const action = formData.get('action') as string;
+
         if (action === 'update_text') {
+            const kategoriRaw = formData.get('kategori');
+            const kategori = typeof kategoriRaw === 'string' ? kategoriRaw.trim() || null : null;
             const data = {
                 tahun: parseInt(formData.get('tahun') as string),
                 nama_prestasi: formData.get('nama_prestasi') as string,
                 tingkat: formData.get('tingkat') as string,
                 nama_siswa: formData.get('nama_siswa') as string,
                 deskripsi: formData.get('deskripsi') as string,
+                kategori,
             };
             const { error } = await supabase.from('prestasi').update(data).eq('id', prestasiId);
             if (error) throw error;
@@ -326,17 +360,23 @@ export async function updatePrestasiAction(prestasiId: number, formData: FormDat
         }
 
         revalidatePath('/admin/akademik');
+        revalidatePath('/admin/akademik/prestasi');
         revalidatePath(`/admin/akademik/prestasi/edit/${prestasiId}`);
+        revalidatePath('/tentang-kami');
         return { success: true, message: "Aksi berhasil dijalankan." };
     } catch (error: unknown) {
-        return { success: false, message: (error as Error).message };
+        return {
+            success: false,
+            message: getErrorMessage(error, 'Gagal memperbarui prestasi.'),
+        };
     }
 }
 
 // DELETE
 export async function deletePrestasiAction(prestasiId: number): Promise<{ success: boolean; message?: string }> {
-    const supabase = await createClient();
     try {
+        await requireAdminSession(KATEGORI_ALLOWED_ROLES);
+        const supabase = await createClient();
         const { data: prestasi } = await supabase.from('prestasi').select('dokumentasi_url').eq('id', prestasiId).single();
         if (prestasi?.dokumentasi_url) {
             const storagePath = extractStoragePath(prestasi.dokumentasi_url, 'dokumentasi-prestasi');
@@ -348,8 +388,13 @@ export async function deletePrestasiAction(prestasiId: number): Promise<{ succes
         if (error) throw error;
 
         revalidatePath('/admin/akademik');
+        revalidatePath('/admin/akademik/prestasi');
+        revalidatePath('/tentang-kami');
         return { success: true, message: "Prestasi berhasil dihapus." };
     } catch (error: unknown) {
-        return { success: false, message: (error as Error).message };
+        return {
+            success: false,
+            message: getErrorMessage(error, 'Gagal menghapus prestasi.'),
+        };
     }
 }

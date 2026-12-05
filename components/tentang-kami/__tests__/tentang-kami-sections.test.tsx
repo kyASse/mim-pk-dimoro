@@ -5,6 +5,8 @@ import VisionMission from "../VisionMission";
 import EducatorsSection from "../EducatorsSection";
 import Achievements from "../Achievements";
 import AboutUs from "@/app/tentang-kami/page";
+import { getCategoriesByModul } from "@/lib/services/kategori";
+import type { MasterKategoriRecord } from "@/lib/utils/kategori";
 import { HEADMASTER_WELCOME, VISION_MISSION, COMPETENT_EDUCATORS, EXCELLENT_PROGRAMS } from "@/lib/school-data";
 
 // Setup global mocks for test environment
@@ -37,6 +39,14 @@ vi.mock("@/lib/supabase/server", () => ({
     })),
   })),
 }));
+
+vi.mock("@/lib/services/kategori", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/services/kategori")>();
+  return {
+    ...actual,
+    getCategoriesByModul: vi.fn(actual.getCategoriesByModul),
+  };
+});
 
 // Mock framer-motion & motion/react to avoid IntersectionObserver errors in test environment
 vi.mock("framer-motion", () => ({
@@ -111,6 +121,42 @@ describe("Tentang Kami Sections", () => {
 
     // Wait for Achievements async state updates to finish (empty state default)
     await screen.findByText("Belum ada data prestasi yang ditampilkan.");
+  });
+
+  it("wires getCategoriesByModul('prestasi') from AboutUs page through TentangKamiContent to Achievements", async () => {
+    const customPrestasiCategories: MasterKategoriRecord[] = [
+      {
+        id: "cat-akademik",
+        modul: "prestasi",
+        nama: "Akademik",
+        slug: "akademik",
+        warna: "#e11d48",
+        color_token: "rose",
+        urutan: 1,
+        is_active: true,
+      },
+    ];
+    vi.mocked(getCategoriesByModul).mockResolvedValueOnce(customPrestasiCategories);
+    mockSelect.mockResolvedValueOnce({
+      data: [
+        {
+          nama_prestasi: "Juara 1 KSM Matematika",
+          tingkat: "Nasional",
+          tahun: 2026,
+          kategori: "Akademik",
+        },
+      ],
+      error: null,
+    });
+
+    const page = await AboutUs();
+    render(page);
+
+    expect(getCategoriesByModul).toHaveBeenCalledWith("prestasi");
+    await screen.findByText("Juara 1 KSM Matematika");
+    const akademikBadges = screen.getAllByText("Akademik");
+    const badgeWithRose = akademikBadges.find((el) => el.className.includes("bg-rose-50"));
+    expect(badgeWithRose).toBeDefined();
   });
 });
 

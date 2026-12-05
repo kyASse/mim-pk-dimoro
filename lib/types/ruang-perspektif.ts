@@ -1,11 +1,6 @@
 export type PeranPenulis = 'guru' | 'wali_murid' | 'alumni' | 'umum';
 
-export type KategoriOpini = 
-  | 'Pola Asuh & Parenting'
-  | 'Pendidikan & Karakter'
-  | 'Inovasi Pembelajaran'
-  | 'Kisah Inspiratif'
-  | 'Opini Bebas';
+export type KategoriOpini = string;
 
 export type StatusOpini = 'menunggu_kurasi' | 'terbit' | 'ditolak' | 'arsip';
 

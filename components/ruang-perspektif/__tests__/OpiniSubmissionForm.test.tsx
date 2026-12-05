@@ -119,4 +119,37 @@ describe("OpiniSubmissionForm", () => {
       expect(screen.getByText("Isi opini minimal 250 kata")).toBeDefined();
     });
   });
+
+  it("renders dynamic categories prop in select without add or manage category controls", () => {
+    render(
+      <OpiniSubmissionForm
+        categories={["Teknologi Pendidikan", "Parenting Islami"]}
+      />,
+    );
+
+    const select = screen.getByLabelText(/Kategori/i) as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+
+    const options = Array.from(select.options).map((opt) => opt.value);
+    expect(options).toEqual(["Teknologi Pendidikan", "Parenting Islami"]);
+    expect(options).not.toContain("Opini Bebas");
+
+    // Public form must NOT expose category add/manage UI
+    expect(screen.queryByRole("button", { name: /Kelola/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Tambah/i })).toBeNull();
+    expect(screen.queryByPlaceholderText(/Nama kategori baru/i)).toBeNull();
+    expect(screen.queryByPlaceholderText(/Cari kategori/i)).toBeNull();
+    expect(document.querySelector('button[role="combobox"]')).toBeNull();
+  });
+
+  it("falls back to KATEGORI_OPINI_LIST when categories prop is empty array", () => {
+    render(<OpiniSubmissionForm categories={[]} />);
+
+    const select = screen.getByLabelText(/Kategori/i) as HTMLSelectElement;
+    const options = Array.from(select.options).map((opt) => opt.value);
+
+    expect(options).toContain("Pola Asuh & Parenting");
+    expect(options).toContain("Pendidikan & Karakter");
+    expect(options).toContain("Opini Bebas");
+  });
 });

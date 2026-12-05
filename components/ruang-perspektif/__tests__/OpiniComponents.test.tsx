@@ -8,15 +8,25 @@ import { OpiniPublicItem } from "@/lib/types/ruang-perspektif";
 
 const mockPush = vi.fn();
 let mockSearchParamPeran: string | null = null;
+let mockSearchParamKategori: string | null = null;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
   }),
-  useSearchParams: () => ({
-    get: (key: string) => (key === "peran" ? mockSearchParamPeran : null),
-    toString: () => (mockSearchParamPeran ? `peran=${mockSearchParamPeran}` : ""),
-  }),
+  useSearchParams: () => {
+    const params = new URLSearchParams();
+    if (mockSearchParamPeran) params.set("peran", mockSearchParamPeran);
+    if (mockSearchParamKategori) params.set("kategori", mockSearchParamKategori);
+    return {
+      get: (key: string) => {
+        if (key === "peran") return mockSearchParamPeran;
+        if (key === "kategori") return mockSearchParamKategori;
+        return null;
+      },
+      toString: () => params.toString(),
+    };
+  },
   usePathname: () => "/ruang-perspektif",
 }));
 
@@ -104,6 +114,46 @@ describe("Ruang Perspektif Components", () => {
       const semuaBtn = screen.getByRole("button", { name: "Semua Peran" });
       fireEvent.click(semuaBtn);
       expect(mockPush).toHaveBeenCalledWith("/ruang-perspektif?#koleksi-opini");
+    });
+
+    it("should render dynamic category filter tabs with mobile-safe classes and preserve peran & kategori query params", () => {
+      mockPush.mockClear();
+      mockSearchParamPeran = "guru";
+      mockSearchParamKategori = null;
+
+      render(<OpiniFilterTabs kategoriList={["Teknologi Pendidikan", "Kisah Inspiratif"]} />);
+
+      const allCatBtn = screen.getByRole("button", { name: "Semua Kategori" });
+      const teknoBtn = screen.getByRole("button", { name: "Teknologi Pendidikan" });
+      const kisahBtn = screen.getByRole("button", { name: "Kisah Inspiratif" });
+
+      for (const btn of [allCatBtn, teknoBtn, kisahBtn]) {
+        expect(btn.className).toContain("shrink-0");
+        expect(btn.className).toContain("whitespace-nowrap");
+        expect(btn.className).toContain("min-w-max");
+        expect(btn.className).toContain("px-4");
+      }
+
+      expect(allCatBtn.className).toContain("bg-primary text-primary-foreground");
+
+      fireEvent.click(teknoBtn);
+      expect(mockPush).toHaveBeenCalledWith(
+        "/ruang-perspektif?peran=guru&kategori=Teknologi+Pendidikan#koleksi-opini",
+      );
+
+      mockPush.mockClear();
+      mockSearchParamPeran = "guru";
+      mockSearchParamKategori = "Teknologi Pendidikan";
+      render(<OpiniFilterTabs kategoriList={["Teknologi Pendidikan", "Kisah Inspiratif"]} />);
+
+      const semuaPeranBtns = screen.getAllByRole("button", { name: "Semua Peran" });
+      fireEvent.click(semuaPeranBtns[semuaPeranBtns.length - 1]);
+      expect(mockPush).toHaveBeenCalledWith(
+        "/ruang-perspektif?kategori=Teknologi+Pendidikan#koleksi-opini",
+      );
+
+      mockSearchParamPeran = null;
+      mockSearchParamKategori = null;
     });
   });
 
