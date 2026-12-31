@@ -358,6 +358,95 @@ describe('Admin Berita Server Actions', () => {
         isi_lengkap: '<p>Clean</p>',
       });
     });
+
+    it('omits kategori from update payload when kategori is undefined so existing DB category is preserved', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
+      mockAdminSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const res = await updateBeritaAction(7, {
+        judul: 'Judul Baru',
+        ringkasan: 'Ringkasan Baru',
+        isi_lengkap: '<p>Isi</p>',
+        kategori: undefined,
+      });
+
+      expect(res.success).toBe(true);
+      const updateArg = mockUpdate.mock.calls[0][0] as Record<string, unknown>;
+      expect('kategori' in updateArg).toBe(false);
+    });
+
+    it('normalizes whitespace/empty kategori to null, trims valid kategori, and rejects > 60 chars', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
+      mockAdminSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const emptyRes = await updateBeritaAction(8, {
+        judul: 'Judul',
+        ringkasan: 'Ringkasan',
+        isi_lengkap: '<p>Isi</p>',
+        kategori: '   ',
+      });
+      expect(emptyRes.success).toBe(true);
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kategori: null })
+      );
+
+      const blankRes = await updateBeritaAction(8, {
+        judul: 'Judul',
+        ringkasan: 'Ringkasan',
+        isi_lengkap: '<p>Isi</p>',
+        kategori: '',
+      });
+      expect(blankRes.success).toBe(true);
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kategori: null })
+      );
+
+      const trimmedRes = await updateBeritaAction(8, {
+        judul: 'Judul',
+        ringkasan: 'Ringkasan',
+        isi_lengkap: '<p>Isi</p>',
+        kategori: '  Pengumuman  ',
+      });
+      expect(trimmedRes.success).toBe(true);
+      expect(mockUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kategori: 'Pengumuman' })
+      );
+
+      mockAdminSupabase.from.mockClear();
+      const tooLongRes = await updateBeritaAction(8, {
+        judul: 'Judul',
+        ringkasan: 'Ringkasan',
+        isi_lengkap: '<p>Isi</p>',
+        kategori: 'k'.repeat(61),
+      });
+      expect(tooLongRes.success).toBe(false);
+      expect(tooLongRes.message).toContain('60 karakter');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateBeritaStatusAction', () => {
@@ -590,6 +679,100 @@ describe('Admin Berita Server Actions', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe('Status berita tidak valid.');
+      expect(mockAdminSupabase.from).not.toHaveBeenCalled();
+    });
+
+    it('stores trimmed kategori when provided, stores null when absent/whitespace, and rejects > 60 chars before upload or DB insert', async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { role: 'admin' },
+            }),
+          }),
+        }),
+      });
+
+      const mockUpload = vi.fn().mockResolvedValue({ data: { path: 'berita/header.png' }, error: null });
+      const mockGetPublicUrl = vi.fn().mockReturnValue({
+        data: { publicUrl: 'https://example.supabase.co/storage/v1/object/public/konten-publik/berita/header.png' },
+      });
+      mockAdminSupabase.storage.from.mockReturnValue({
+        upload: mockUpload,
+        getPublicUrl: mockGetPublicUrl,
+      });
+
+      const mockInsert = vi.fn().mockResolvedValue({ error: null });
+      mockAdminSupabase.from.mockReturnValue({ insert: mockInsert });
+
+      const makeFile = () => {
+        const file = new File(['header'], 'header.png', { type: 'image/png' });
+        Object.defineProperty(file, 'size', { value: 1024 });
+        return file;
+      };
+
+      // 1. Trimmed kategori
+      const formWithKategori = new FormData();
+      formWithKategori.append('judul', 'Berita Kategori');
+      formWithKategori.append('ringkasan', 'Ringkasan');
+      formWithKategori.append('isiLengkap', '<p>Isi</p>');
+      formWithKategori.append('status', 'terbit');
+      formWithKategori.append('kategori', '  Prestasi  ');
+      formWithKategori.append('image', makeFile());
+
+      const res1 = await createBeritaAction(formWithKategori);
+      expect(res1.success).toBe(true);
+      expect(mockInsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kategori: 'Prestasi' })
+      );
+
+      // 2. Whitespace/absent -> null
+      const formWhitespace = new FormData();
+      formWhitespace.append('judul', 'Berita Tanpa Kategori');
+      formWhitespace.append('ringkasan', 'Ringkasan');
+      formWhitespace.append('isiLengkap', '<p>Isi</p>');
+      formWhitespace.append('status', 'terbit');
+      formWhitespace.append('kategori', '   ');
+      formWhitespace.append('image', makeFile());
+
+      const res2 = await createBeritaAction(formWhitespace);
+      expect(res2.success).toBe(true);
+      expect(mockInsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kategori: null })
+      );
+
+      const formAbsent = new FormData();
+      formAbsent.append('judul', 'Berita Tanpa Field');
+      formAbsent.append('ringkasan', 'Ringkasan');
+      formAbsent.append('isiLengkap', '<p>Isi</p>');
+      formAbsent.append('status', 'terbit');
+      formAbsent.append('image', makeFile());
+
+      const res3 = await createBeritaAction(formAbsent);
+      expect(res3.success).toBe(true);
+      expect(mockInsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kategori: null })
+      );
+
+      // 3. > 60 chars rejected before storage upload or DB insert
+      mockUpload.mockClear();
+      mockInsert.mockClear();
+      mockAdminSupabase.storage.from.mockClear();
+      mockAdminSupabase.from.mockClear();
+
+      const formTooLong = new FormData();
+      formTooLong.append('judul', 'Berita Panjang');
+      formTooLong.append('ringkasan', 'Ringkasan');
+      formTooLong.append('isiLengkap', '<p>Isi</p>');
+      formTooLong.append('status', 'terbit');
+      formTooLong.append('kategori', 'k'.repeat(61));
+      formTooLong.append('image', makeFile());
+
+      const res4 = await createBeritaAction(formTooLong);
+      expect(res4.success).toBe(false);
+      expect(res4.message).toContain('60 karakter');
+      expect(mockAdminSupabase.storage.from).not.toHaveBeenCalled();
       expect(mockAdminSupabase.from).not.toHaveBeenCalled();
     });
   });

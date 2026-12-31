@@ -3,6 +3,7 @@ export type BeritaStatus = (typeof BERITA_STATUSES)[number];
 export type BeritaTab = 'terbaru' | 'arsip';
 
 export const BERITA_PAGE_SIZE = 9;
+export const MAX_KATEGORI_LENGTH = 60;
 
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
@@ -39,6 +40,7 @@ export interface BeritaQueryState {
   tab: BeritaTab;
   tahun?: number;
   bulan?: number;
+  kategori?: string;
   q: string;
   page: number;
 }
@@ -47,6 +49,7 @@ export interface RawBeritaSearchParams {
   tab?: string | string[];
   tahun?: string | string[];
   bulan?: string | string[];
+  kategori?: string | string[];
   q?: string | string[];
   page?: string | string[];
 }
@@ -99,6 +102,20 @@ function parsePageParam(raw: string | undefined): number {
   return Math.min(Math.floor(parsed), MAX_PAGE);
 }
 
+function parseKategoriParam(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_KATEGORI_LENGTH) return undefined;
+  return trimmed;
+}
+
+/**
+ * Escapes SQL ILIKE special characters (`\`, `%`, `_`) so `.ilike` matches literally.
+ */
+export function escapeIlikeExact(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 /**
  * Normalizes legacy (`published`, `archived`) and canonical berita statuses.
  */
@@ -139,6 +156,7 @@ export function parseBeritaSearchParams(params: RawBeritaSearchParams): BeritaQu
   const rawTab = pickFirstParam(params.tab)?.trim();
   const tahun = parseYearParam(pickFirstParam(params.tahun));
   const bulan = tahun !== undefined ? parseMonthParam(pickFirstParam(params.bulan)) : undefined;
+  const kategori = parseKategoriParam(pickFirstParam(params.kategori));
   const q = pickFirstParam(params.q)?.trim() ?? '';
   const page = parsePageParam(pickFirstParam(params.page));
 
@@ -149,6 +167,7 @@ export function parseBeritaSearchParams(params: RawBeritaSearchParams): BeritaQu
     tab,
     tahun: tab === 'arsip' ? tahun : undefined,
     bulan: tab === 'arsip' && tahun !== undefined ? bulan : undefined,
+    kategori,
     q,
     page,
   };
@@ -262,6 +281,11 @@ export function buildBeritaUrl(state: Partial<BeritaQueryState>): string {
         params.set('bulan', String(state.bulan));
       }
     }
+  }
+
+  const trimmedKategori = state.kategori?.trim();
+  if (trimmedKategori) {
+    params.set('kategori', trimmedKategori);
   }
 
   const trimmedQuery = state.q?.trim();

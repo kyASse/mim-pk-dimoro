@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { extractStoragePath } from "@/lib/utils/storage";
 import { isRoleAuthorized } from "@/lib/auth/guards";
 import type { UserRole } from "@/lib/auth/types";
-import { BERITA_STATUSES, type BeritaStatus } from "@/lib/utils/berita-archive";
+import { BERITA_STATUSES, MAX_KATEGORI_LENGTH, type BeritaStatus } from "@/lib/utils/berita-archive";
 
 const ALLOWED_ADMIN_ROLES: UserRole[] = ['super_admin', 'admin', 'admin_tu'];
 const beritaIdSchema = z.number().int().positive();
@@ -19,6 +19,12 @@ const updateBeritaSchema = z.object({
   isi_lengkap: z.string().trim().min(1, "Isi lengkap berita wajib diisi"),
   status: beritaStatusSchema.optional(),
   tanggal_terbit: z.string().trim().min(1, "Tanggal terbit wajib diisi").optional(),
+  kategori: z
+    .string()
+    .trim()
+    .max(MAX_KATEGORI_LENGTH, `Nama kategori maksimal ${MAX_KATEGORI_LENGTH} karakter`)
+    .nullable()
+    .optional(),
 });
 
 async function requireAdminBeritaActor(): Promise<
@@ -114,12 +120,13 @@ export async function deleteBeritaAction(beritaId: number, imageUrl: string): Pr
 // ACTION UNTUK MEMPERBARUI BERITA
 // =================================================================
 
-type UpdateBeritaData = {
+export type UpdateBeritaData = {
     judul: string;
     ringkasan: string;
     isi_lengkap: string;
     status?: string;
     tanggal_terbit?: string;
+    kategori?: string | null;
 };
 
 /**
@@ -148,11 +155,17 @@ export async function updateBeritaAction(beritaId: number, dataToUpdate: UpdateB
         return { success: false, message: parsedData.error.issues[0]?.message || "Data berita tidak valid." };
     }
 
+    const { kategori, ...rest } = parsedData.data;
+    const updatePayload =
+        dataToUpdate.kategori !== undefined
+            ? { ...rest, kategori: kategori === '' ? null : kategori }
+            : rest;
+
     const admin = await createAdminClient();
 
     const { error } = await admin
         .from('berita')
-        .update(parsedData.data)
+        .update(updatePayload)
         .eq('id', parsedId.data);
     
     if (error) {
@@ -232,6 +245,8 @@ export async function createBeritaAction(formData: FormData): Promise<{ success:
         const isiLengkap = (formData.get('isiLengkap') as string)?.trim();
         const rawStatus = (formData.get('status') as string) || 'draft';
         const tanggalTerbit = (formData.get('tanggalTerbit') as string) || new Date().toISOString().split('T')[0];
+        const rawKategori = formData.get('kategori');
+        const trimmedKategori = typeof rawKategori === 'string' ? rawKategori.trim() : '';
         const tambahkanKeGaleri = formData.get('tambahkanKeGaleri') === 'true';
         const imageFile = formData.get('image') as File | null;
 
@@ -243,6 +258,11 @@ export async function createBeritaAction(formData: FormData): Promise<{ success:
         if (!parsedStatus.success) {
             return { success: false, message: "Status berita tidak valid." };
         }
+
+        if (trimmedKategori.length > MAX_KATEGORI_LENGTH) {
+            return { success: false, message: `Nama kategori maksimal ${MAX_KATEGORI_LENGTH} karakter.` };
+        }
+        const kategori = trimmedKategori ? trimmedKategori : null;
 
         if (!imageFile || imageFile.size === 0) {
             return { success: false, message: "Gambar utama berita wajib diunggah." };
@@ -281,6 +301,7 @@ export async function createBeritaAction(formData: FormData): Promise<{ success:
                 penulis_id: auth.userId,
                 status: parsedStatus.data,
                 tanggal_terbit: tanggalTerbit,
+                kategori,
             });
 
         if (insertError) {
