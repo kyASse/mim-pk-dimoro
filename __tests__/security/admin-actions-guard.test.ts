@@ -148,4 +148,70 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(listRes.message).toContain('UNAUTHORIZED');
     expect(mockRequireAdmin).toHaveBeenLastCalledWith();
   });
+
+  it('kalender_akademik mutation actions should reject unauthorized/non-manager roles and require KATEGORI_ALLOWED_ROLES', async () => {
+    const { KATEGORI_ALLOWED_ROLES } = await import('@/lib/constants/kategori');
+    const {
+      createKegiatanAction,
+      updateKegiatanAction,
+      deleteKegiatanAction,
+    } = await import('@/app/admin/kalender/actions');
+
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+
+    const formData = new FormData();
+    formData.append('judul', 'Rapat Guru');
+    formData.append('tanggal', '2026-08-20');
+    formData.append('kategori', 'Kegiatan Sekolah');
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const createRes = await createKegiatanAction({}, formData);
+      expect(createRes.success).toBe(false);
+      expect(createRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const updateRes = await updateKegiatanAction(1, {}, formData);
+      expect(updateRes.success).toBe(false);
+      expect(updateRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const deleteRes = await deleteKegiatanAction(1);
+      expect(deleteRes.success).toBe(false);
+      expect(deleteRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+
+    const unauthCreateRes = await createKegiatanAction({}, formData);
+    expect(unauthCreateRes.success).toBe(false);
+    expect(unauthCreateRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const unauthUpdateRes = await updateKegiatanAction(1, {}, formData);
+    expect(unauthUpdateRes.success).toBe(false);
+    expect(unauthUpdateRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const unauthDeleteRes = await deleteKegiatanAction(1);
+    expect(unauthDeleteRes.success).toBe(false);
+    expect(unauthDeleteRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+  });
 });
