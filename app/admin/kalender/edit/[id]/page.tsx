@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Calendar, ArrowLeft, ChevronRight, Home } from "lucide-react";
 import EditKegiatanForm from "./EditKegiatanForm";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 export const dynamic = 'force-dynamic';
 
@@ -31,11 +32,14 @@ export default async function EditKegiatanPage({ params }: PageProps) {
         return notFound();
     }
 
-    const { data: kegiatan, error } = await supabase
-        .from('kalender_akademik')
-        .select('*')
-        .eq('id', kegiatanId)
-        .single();
+    const [{ data: kegiatan, error }, categories] = await Promise.all([
+        supabase
+            .from('kalender_akademik')
+            .select('*')
+            .eq('id', kegiatanId)
+            .single(),
+        getCategoriesByModul('kalender', { includeInactive: true }),
+    ]);
 
     if (error || !kegiatan) {
         return notFound();
@@ -87,7 +91,7 @@ export default async function EditKegiatanPage({ params }: PageProps) {
             </div>
 
             {/* Main Interactive Form with 2-Column Split & Live Preview */}
-            <EditKegiatanForm kegiatan={kegiatan} />
+            <EditKegiatanForm kegiatan={kegiatan} categories={categories} />
         </div>
     );
 }

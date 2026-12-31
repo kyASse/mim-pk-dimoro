@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import KalenderManagement, { type KegiatanAkademik } from "@/components/admin/kalender/KalenderManagement";
 import AcademicYearDownloadDialog from "@/components/kalender/AcademicYearDownloadDialog";
 import { SCHOOL_NAME } from "@/lib/school-config";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +21,13 @@ export default async function KelolaKalenderPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return redirect('/auth/login');
 
-    const { data: kegiatanData, error } = await supabase
-        .from('kalender_akademik')
-        .select('*')
-        .order('tanggal', { ascending: true });
+    const [{ data: kegiatanData, error }, categories] = await Promise.all([
+        supabase
+            .from('kalender_akademik')
+            .select('*')
+            .order('tanggal', { ascending: true }),
+        getCategoriesByModul('kalender', { includeInactive: true }),
+    ]);
 
     if (error) {
         console.error('Error fetching kalender akademik:', error);
@@ -99,7 +103,7 @@ export default async function KelolaKalenderPage() {
             </div>
 
             {/* Main Interactive Management View */}
-            <KalenderManagement initialKegiatan={kegiatan} />
+            <KalenderManagement initialKegiatan={kegiatan} categories={categories} />
         </div>
     );
 }
