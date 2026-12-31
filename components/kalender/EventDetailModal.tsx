@@ -2,7 +2,8 @@
 
 import React from 'react';
 import type { CalendarEvent } from '@/lib/utils/calendar-query';
-import { getCategoryConfig } from '@/lib/constants/calendar';
+import { getCategoryBadgeClasses, getCategoryConfig } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import { createGoogleCalendarUrl, downloadICalFile } from '@/lib/utils/calendar-export';
 import {
   Dialog,
@@ -18,6 +19,7 @@ export interface EventDetailModalProps {
   events: CalendarEvent[];
   isOpen: boolean;
   onClose: () => void;
+  masterCategories?: MasterKategoriRecord[];
 }
 
 const namaHari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -46,6 +48,7 @@ export default function EventDetailModal({
   events,
   isOpen,
   onClose,
+  masterCategories,
 }: EventDetailModalProps) {
   if (!date) return null;
 
@@ -92,7 +95,8 @@ export default function EventDetailModal({
         ) : (
           <div className="space-y-3.5 pt-2">
             {eventsOnDate.map((event) => {
-              const catConfig = getCategoryConfig(event.kategori);
+              const catConfig = getCategoryConfig(event.kategori, masterCategories);
+              const badgeClasses = getCategoryBadgeClasses(event.kategori, masterCategories);
               const gcalUrl = createGoogleCalendarUrl(event);
 
               return (
@@ -104,7 +108,7 @@ export default function EventDetailModal({
                     {/* Badges */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${catConfig.bgClass} ${catConfig.textClass} ${catConfig.borderClass}`}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClasses}`}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"

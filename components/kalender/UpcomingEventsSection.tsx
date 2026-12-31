@@ -2,13 +2,15 @@
 
 import React from 'react';
 import type { CalendarEvent } from '@/lib/utils/calendar-query';
-import { getCategoryConfig } from '@/lib/constants/calendar';
+import { getCategoryBadgeClasses, getCategoryConfig } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import { createGoogleCalendarUrl, downloadICalFile } from '@/lib/utils/calendar-export';
 import { Calendar, Clock, ExternalLink, Download } from 'lucide-react';
 
 export interface UpcomingEventsSectionProps {
   events: CalendarEvent[];
   onSelectEvent?: (event: CalendarEvent) => void;
+  masterCategories?: MasterKategoriRecord[];
 }
 
 function getCountdownBadge(startDateStr: string, endDateStr?: string): { label: string; tone: string } {
@@ -70,6 +72,7 @@ function formatIndonesianDate(dateStr: string, endDateStr?: string): string {
 export default function UpcomingEventsSection({
   events,
   onSelectEvent,
+  masterCategories,
 }: UpcomingEventsSectionProps) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -113,7 +116,8 @@ export default function UpcomingEventsSection({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
         {displayEvents.map((event) => {
           const countdown = getCountdownBadge(event.tanggal, event.tanggal_berakhir);
-          const catConfig = getCategoryConfig(event.kategori);
+          const catConfig = getCategoryConfig(event.kategori, masterCategories);
+          const badgeClasses = getCategoryBadgeClasses(event.kategori, masterCategories);
           const gcalUrl = createGoogleCalendarUrl(event);
 
           return (
@@ -132,7 +136,7 @@ export default function UpcomingEventsSection({
                     </span>
 
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${catConfig.bgClass} ${catConfig.textClass} ${catConfig.borderClass}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${badgeClasses}`}
                     >
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"

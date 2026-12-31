@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
+import { getCategoriesByModul } from '@/lib/services/kategori';
 import PageHeader from '@/components/shared/PageHeader';
 import KalenderAkademik from '@/components/kalender/KalenderAkademik';
 import { SCHOOL_NAME, SCHOOL_FULL_NAME, SCHOOL_DOMAIN } from '@/lib/school-config';
@@ -25,10 +26,13 @@ export const metadata: Metadata = {
 
 export default async function KalenderAkademikPage() {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('kalender_akademik')
-    .select('*')
-    .order('tanggal', { ascending: true });
+  const [{ data, error }, masterCategories] = await Promise.all([
+    supabase
+      .from('kalender_akademik')
+      .select('*')
+      .order('tanggal', { ascending: true }),
+    getCategoriesByModul('kalender', { includeInactive: true }),
+  ]);
 
   if (error) {
     console.error('Error fetching kalender akademik:', error);
@@ -78,7 +82,7 @@ export default async function KalenderAkademikPage() {
         background="bg-primary/10"
       />
       <div className="container mx-auto px-4 pb-16">
-        <KalenderAkademik initialEvents={events} />
+        <KalenderAkademik initialEvents={events} initialCategories={masterCategories} />
       </div>
     </div>
   );
