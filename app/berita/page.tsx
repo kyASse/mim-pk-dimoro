@@ -14,12 +14,15 @@ import {
   buildArchiveYearStats,
   buildBeritaUrl,
   clampPage,
+  escapeIlikeExact,
   getDateRangeForPeriod,
   getIndonesianMonthLabel,
   normalizeBeritaStatus,
   parseBeritaSearchParams,
   type RawBeritaSearchParams,
 } from "@/lib/utils/berita-archive";
+import { getCategoriesByModul } from "@/lib/services/kategori";
+import { mergeKategoriTabs } from "@/lib/utils/kategori";
 
 export const metadata: Metadata = {
   title: `Berita & Kegiatan - ${SCHOOL_NAME}`,
@@ -47,11 +50,13 @@ interface PublicBeritaRow {
   penulis_id: string;
   created_at: string;
   status?: string | null;
+  kategori?: string | null;
 }
 
 interface BeritaMetaRow {
   status: string | null;
   tanggal_terbit: string | null;
+  kategori: string | null;
 }
 
 export default async function BeritaPage({ searchParams }: BeritaPageProps) {
@@ -61,20 +66,40 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
 
   const supabase = await createClient();
 
-  const { data: metaRows, error: metaError } = await supabase
-    .from("berita")
-    .select("status, tanggal_terbit")
-    .in("status", ["terbit", "arsip"]);
+  const [categories, metaResult] = await Promise.all([
+    getCategoriesByModul("berita", { includeInactive: true }),
+    supabase
+      .from("berita")
+      .select("status, tanggal_terbit, kategori")
+      .in("status", ["terbit", "arsip"]),
+  ]);
+
+  const { data: metaRows, error: metaError } = metaResult;
 
   if (metaError) {
     console.error("Error fetching berita archive metadata:", metaError);
   }
 
   const typedMetaRows = (metaRows ?? []) as BeritaMetaRow[];
-  const terbaruCount = typedMetaRows.filter(
+  const activeTabRows = typedMetaRows.filter(
+    (row) => normalizeBeritaStatus(row.status) === targetStatus
+  );
+  const categoryOptions = mergeKategoriTabs(
+    categories,
+    activeTabRows.map((row) => row.kategori)
+  );
+
+  const normalizedSelectedKategori = state.kategori?.trim().toLowerCase();
+  const scopedMetaRows = normalizedSelectedKategori
+    ? typedMetaRows.filter(
+        (row) => row.kategori?.trim().toLowerCase() === normalizedSelectedKategori
+      )
+    : typedMetaRows;
+
+  const terbaruCount = scopedMetaRows.filter(
     (row) => normalizeBeritaStatus(row.status) === "terbit"
   ).length;
-  const arsipRows = typedMetaRows.filter(
+  const arsipRows = scopedMetaRows.filter(
     (row) => normalizeBeritaStatus(row.status) === "arsip"
   );
   const arsipCount = arsipRows.length;
@@ -97,6 +122,10 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
         .lte("tanggal_terbit", periodRange.endDate);
     }
 
+    if (state.kategori) {
+      query = query.ilike("kategori", escapeIlikeExact(state.kategori));
+    }
+
     if (state.q) {
       query = query.ilike("judul", `%${state.q}%`);
     }
@@ -106,7 +135,7 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
 
   const fetchPaginatedBerita = async (from: number, to: number) => {
     return createFilteredQuery(
-      "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status",
+      "id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, status, kategori",
       false
     )
       .order("tanggal_terbit", { ascending: false })
@@ -181,6 +210,9 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
               state.bulan !== undefined && (
                 <input type="hidden" name="bulan" value={String(state.bulan)} />
               )}
+            {state.kategori && (
+              <input type="hidden" name="kategori" value={state.kategori} />
+            )}
 
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -205,6 +237,8 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
           terbaruCount={terbaruCount}
           arsipCount={arsipCount}
           yearStats={yearStats}
+          categories={categories}
+          categoryOptions={categoryOptions}
         />
 
         {/* News Grid or Empty State */}
@@ -225,24 +259,47 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
                   : "Belum Ada Berita"}
             </h3>
             <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6 leading-relaxed">
-              {state.q
-                ? `Tidak ditemukan berita dengan kata kunci "${state.q}". Coba gunakan kata kunci lain atau bersihkan pencarian.`
-                : state.tab === "arsip"
-                  ? archivePeriodLabel
-                    ? `Belum ada berita yang diarsipkan untuk periode ${archivePeriodLabel}.`
-                    : "Belum ada berita yang dipindahkan ke arsip saat ini."
-                  : "Belum ada artikel atau berita yang dipublikasikan saat ini. Silakan kunjungi kembali nanti."}
+              {state.q && state.kategori
+                ? `Tidak ditemukan berita dengan kata kunci "${state.q}" pada kategori "${state.kategori}". Coba gunakan kata kunci lain atau bersihkan filter kategori.`
+                : state.q
+                  ? `Tidak ditemukan berita dengan kata kunci "${state.q}". Coba gunakan kata kunci lain atau bersihkan pencarian.`
+                  : state.kategori && state.tab === "arsip"
+                    ? archivePeriodLabel
+                      ? `Belum ada berita yang diarsipkan untuk kategori "${state.kategori}" pada periode ${archivePeriodLabel}.`
+                      : `Belum ada berita yang diarsipkan untuk kategori "${state.kategori}".`
+                    : state.kategori
+                      ? `Belum ada berita pada kategori "${state.kategori}" saat ini.`
+                      : state.tab === "arsip"
+                        ? archivePeriodLabel
+                          ? `Belum ada berita yang diarsipkan untuk periode ${archivePeriodLabel}.`
+                          : "Belum ada berita yang dipindahkan ke arsip saat ini."
+                        : "Belum ada artikel atau berita yang dipublikasikan saat ini. Silakan kunjungi kembali nanti."}
             </p>
-            {(state.q || state.tab === "arsip") && (
+            {(state.q || state.kategori || state.tab === "arsip") && (
               <Button asChild variant="outline" className="rounded-full">
                 <Link
                   href={
-                    state.q
-                      ? buildBeritaUrl({ tab: state.tab, tahun: state.tahun, bulan: state.bulan })
-                      : "/berita"
+                    state.kategori
+                      ? buildBeritaUrl({
+                          tab: state.tab,
+                          tahun: state.tahun,
+                          bulan: state.bulan,
+                          q: state.q,
+                        })
+                      : state.q
+                        ? buildBeritaUrl({
+                            tab: state.tab,
+                            tahun: state.tahun,
+                            bulan: state.bulan,
+                          })
+                        : "/berita"
                   }
                 >
-                  {state.q ? "Lihat Semua Berita" : "Kembali ke Berita Terbaru"}
+                  {state.kategori
+                    ? "Reset Filter Kategori"
+                    : state.q
+                      ? "Lihat Semua Berita"
+                      : "Kembali ke Berita Terbaru"}
                 </Link>
               </Button>
             )}
@@ -259,6 +316,7 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
                   }}
                   index={index}
                   isArchived={state.tab === "arsip"}
+                  categories={categories}
                 />
               ))}
             </div>

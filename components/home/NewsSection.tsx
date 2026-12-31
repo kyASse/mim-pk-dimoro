@@ -1,26 +1,17 @@
 import { createClient } from '@/lib/supabase/server';
-import NewsCard from './NewsCard';
+import { getCategoriesByModul } from '@/lib/services/kategori';
+import NewsCard, { type NewsItem } from './NewsCard';
 import { SCHOOL_NAME } from '@/lib/school-config';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-
-type NewsItem = {
-    id: string;
-    judul: string;
-    ringkasan: string | null;
-    image_url: string | null;
-    tanggal_terbit: string;
-    penulis_id: string;
-    created_at: string;
-};
 
 async function fetchNewsData(): Promise<NewsItem[]> {
     const supabase = await createClient();
     const MAX_NEWS_ITEMS = 3;
     const { data, error } = await supabase
         .from('berita')
-        .select('id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at')
+        .select('id, judul, ringkasan, image_url, tanggal_terbit, penulis_id, created_at, kategori')
         .eq('status', 'terbit')
         .order('tanggal_terbit', { ascending: false })
         .limit(MAX_NEWS_ITEMS);
@@ -34,7 +25,10 @@ async function fetchNewsData(): Promise<NewsItem[]> {
 }
 
 export default async function NewsSection() {
-    const newsData = await fetchNewsData();
+    const [newsData, categories] = await Promise.all([
+        fetchNewsData(),
+        getCategoriesByModul('berita', { includeInactive: true }),
+    ]);
     
     return (
         <section className="py-20 bg-background">
@@ -65,7 +59,12 @@ export default async function NewsSection() {
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                         {newsData.map((item, index) => (
-                            <NewsCard key={item.id} item={item} index={index} />
+                            <NewsCard
+                                key={item.id}
+                                item={item}
+                                index={index}
+                                categories={categories}
+                            />
                         ))}
                     </div>
                 )}
