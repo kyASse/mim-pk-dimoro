@@ -337,6 +337,59 @@ export default function BulkImportWizard<TRow, TMeta = Record<string, unknown>>(
     setTotalChunks(chunks.length);
     setCommitSummary({ ...EMPTY_SUMMARY, failedRows: [] });
 
+    const toRawSnapshot = (raw: Record<string, unknown>): Record<string, string> => {
+      const snapshot: Record<string, string> = {};
+      for (const [key, value] of Object.entries(raw)) {
+        if (value === null || value === undefined) {
+          snapshot[key] = '';
+        } else if (value instanceof Date) {
+          snapshot[key] = Number.isNaN(value.getTime())
+            ? ''
+            : value.toISOString().slice(0, 10);
+        } else {
+          snapshot[key] = String(value);
+        }
+      }
+      return snapshot;
+    };
+
+    const recordChunkFailure = (failedChunkIndex: number, message: string) => {
+      const failedChunkNumber = failedChunkIndex + 1;
+      const unsentReason = `Tidak diproses karena proses terhenti pada chunk ${failedChunkNumber} dari ${chunks.length}.`;
+
+      const failedChunkRows: BatchCommitRowFailure[] = chunks[failedChunkIndex].map(
+        (row) => ({
+          rowNumber: row.rowNumber,
+          identifier: `Baris ${row.rowNumber}`,
+          reason: message,
+          rawSnapshot: toRawSnapshot(row.raw),
+        })
+      );
+
+      const unsentChunkRows: BatchCommitRowFailure[] = [];
+      for (let restIdx = failedChunkIndex + 1; restIdx < chunks.length; restIdx += 1) {
+        for (const row of chunks[restIdx]) {
+          unsentChunkRows.push({
+            rowNumber: row.rowNumber,
+            identifier: `Baris ${row.rowNumber}`,
+            reason: unsentReason,
+            rawSnapshot: toRawSnapshot(row.raw),
+          });
+        }
+      }
+
+      aggregateSummary.failedRows.push(...failedChunkRows, ...unsentChunkRows);
+      setCommitError(message);
+      toast.error(message);
+      setCommitSummary({
+        inserted: aggregateSummary.inserted,
+        updated: aggregateSummary.updated,
+        skipped: aggregateSummary.skipped,
+        failedRows: [...aggregateSummary.failedRows],
+      });
+      setCurrentChunk(failedChunkNumber);
+    };
+
     for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
       const chunkRows = chunks[chunkIndex];
       try {
@@ -351,21 +404,7 @@ export default function BulkImportWizard<TRow, TMeta = Record<string, unknown>>(
         if (!response.success || !response.result) {
           const message =
             response.message ?? `Batch ${chunkIndex + 1} gagal diproses oleh server.`;
-          setCommitError(message);
-          toast.error(message);
-          const chunkFailures: BatchCommitRowFailure[] = chunkRows.map((row) => ({
-            rowNumber: row.rowNumber,
-            identifier: `Baris ${row.rowNumber}`,
-            reason: message,
-          }));
-          aggregateSummary.failedRows.push(...chunkFailures);
-          setCommitSummary({
-            inserted: aggregateSummary.inserted,
-            updated: aggregateSummary.updated,
-            skipped: aggregateSummary.skipped,
-            failedRows: [...aggregateSummary.failedRows],
-          });
-          setCurrentChunk(chunkIndex + 1);
+          recordChunkFailure(chunkIndex, message);
           break;
         }
 
@@ -386,21 +425,7 @@ export default function BulkImportWizard<TRow, TMeta = Record<string, unknown>>(
           error instanceof Error
             ? error.message
             : `Batch ${chunkIndex + 1} gagal karena kesalahan jaringan.`;
-        setCommitError(message);
-        toast.error(message);
-        const chunkFailures: BatchCommitRowFailure[] = chunkRows.map((row) => ({
-          rowNumber: row.rowNumber,
-          identifier: `Baris ${row.rowNumber}`,
-          reason: message,
-        }));
-        aggregateSummary.failedRows.push(...chunkFailures);
-        setCommitSummary({
-          inserted: aggregateSummary.inserted,
-          updated: aggregateSummary.updated,
-          skipped: aggregateSummary.skipped,
-          failedRows: [...aggregateSummary.failedRows],
-        });
-        setCurrentChunk(chunkIndex + 1);
+        recordChunkFailure(chunkIndex, message);
         break;
       }
     }

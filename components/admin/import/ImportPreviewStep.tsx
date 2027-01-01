@@ -268,6 +268,8 @@ export default function ImportPreviewStep<TRow, TMeta = Record<string, unknown>>
                 <button
                   key={tab.value}
                   type="button"
+                  role="tab"
+                  aria-selected={isActive}
                   onClick={() => handleFilterChange(tab.value)}
                   className={`shrink-0 whitespace-nowrap min-w-max px-4 h-9 rounded-full border text-xs font-medium transition-colors ${
                     isActive

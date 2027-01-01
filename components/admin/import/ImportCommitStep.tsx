@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Download,
   Loader2,
@@ -63,7 +64,16 @@ export default function ImportCommitStep({
   onReset,
 }: ImportCommitStepProps) {
   const progressPercent =
-    totalChunks > 0 ? Math.min(100, Math.round((currentChunk / totalChunks) * 100)) : 100;
+    totalChunks > 0
+      ? Math.min(100, Math.round((currentChunk / totalChunks) * 100))
+      : isDone && !commitError
+        ? 100
+        : 0;
+
+  const isAborted =
+    !isCommitting && isDone && (Boolean(commitError) || currentChunk < totalChunks);
+  const isCompletedWithFailures =
+    !isCommitting && isDone && !isAborted && summary.failedRows.length > 0;
 
   const visibleFailures = useMemo(
     () => summary.failedRows.slice(0, MAX_DISPLAYED_FAILURES),
@@ -107,19 +117,29 @@ export default function ImportCommitStep({
           <CardTitle className="flex items-center gap-2 text-base text-foreground">
             {isCommitting ? (
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            ) : isAborted ? (
+              <AlertCircle className="h-4 w-4 text-destructive" />
+            ) : isCompletedWithFailures ? (
+              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             ) : (
               <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             )}
             {isCommitting
               ? `Memproses ${moduleTitle}...`
-              : `Ringkasan ${moduleTitle}`}
+              : isAborted
+                ? `Import Terhenti (${moduleTitle})`
+                : `Ringkasan ${moduleTitle}`}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
             {isCommitting
               ? 'Jangan tutup halaman ini sampai seluruh batch selesai dikirim.'
-              : isDone
-                ? 'Seluruh batch import telah selesai diproses.'
-                : 'Menunggu proses import dimulai.'}
+              : isAborted
+                ? `Import terhenti pada chunk ${currentChunk} dari ${totalChunks}. Periksa daftar baris gagal atau unduh laporan CSV untuk melanjutkan perbaikan data.`
+                : isCompletedWithFailures
+                  ? `Import selesai dengan ${summary.failedRows.length} baris gagal.`
+                  : isDone
+                    ? 'Seluruh batch import telah selesai diproses.'
+                    : 'Menunggu proses import dimulai.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">

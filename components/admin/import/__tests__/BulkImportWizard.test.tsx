@@ -400,11 +400,13 @@ describe('BulkImportWizard', () => {
     expect(within(metricsRegion).getByText('Duplikat')).toBeDefined();
     expect(within(metricsRegion).getByText('Error')).toBeDefined();
 
-    // Verify horizontal pill tabs carry mobile-safe classes from GEMINI.md
-    const semuaTab = screen.getByRole('button', { name: /^semua/i });
-    const validTab = screen.getByRole('button', { name: /^valid/i });
-    const duplikatTab = screen.getByRole('button', { name: /^duplikat/i });
-    const errorTab = screen.getByRole('button', { name: /^error/i });
+    // Verify horizontal pill tabs carry mobile-safe classes from GEMINI.md and valid tab ARIA
+    const semuaTab = screen.getByRole('tab', { name: /^semua/i });
+    const validTab = screen.getByRole('tab', { name: /^valid/i });
+    const duplikatTab = screen.getByRole('tab', { name: /^duplikat/i });
+    const errorTab = screen.getByRole('tab', { name: /^error/i });
+    expect(semuaTab.getAttribute('aria-selected')).toBe('true');
+    expect(validTab.getAttribute('aria-selected')).toBe('false');
     for (const tab of [semuaTab, validTab, duplikatTab, errorTab]) {
       expect(tab.className).toContain('shrink-0');
       expect(tab.className).toContain('whitespace-nowrap');
@@ -414,6 +416,8 @@ describe('BulkImportWizard', () => {
 
     // Filter rows
     fireEvent.click(errorTab);
+    expect(errorTab.getAttribute('aria-selected')).toBe('true');
+    expect(semuaTab.getAttribute('aria-selected')).toBe('false');
     expect(screen.getByText('Budi')).toBeDefined();
     expect(screen.queryByText('Ahmad Fauzan')).toBeNull();
     expect(screen.queryByText('Siti Aminah')).toBeNull();
@@ -564,5 +568,84 @@ describe('BulkImportWizard', () => {
     // Complete button calls onComplete
     fireEvent.click(screen.getByRole('button', { name: /selesai & lihat data/i }));
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('Step 4: aborts cleanly on chunk 1 failure, skips chunk 2, and accounts for unsent rows', async () => {
+    const matrix: Array<Array<string | null>> = [['Nama Lengkap', 'NISN', 'Kelas']];
+    const dryRows: DryRunRowResult<MockStudentRow>[] = [];
+    for (let i = 1; i <= 65; i += 1) {
+      const nisn = String(2000000000 + i);
+      matrix.push([`Siswa ${i}`, nisn, '2A']);
+      dryRows.push({
+        rowNumber: i + 1,
+        status: 'valid',
+        data: { nama: `Siswa ${i}`, nisn, kelas: '2A' },
+        errors: [],
+        warnings: [],
+        rawSnapshot: { nama: `Siswa ${i}`, nisn },
+      });
+    }
+
+    mockParseSpreadsheetFile.mockResolvedValueOnce({
+      sheetNames: ['Data'],
+      activeSheetName: 'Data',
+      matrix,
+    });
+
+    const onDryRun = vi.fn(async () => ({
+      success: true,
+      result: {
+        rows: dryRows,
+        summary: { total: 65, valid: 65, duplicate: 0, error: 0 },
+      },
+    }));
+
+    const onCommitChunk = vi.fn(async () => ({
+      success: false,
+      message: 'Koneksi database terputus',
+    }));
+
+    renderWizard({ onDryRun, onCommitChunk });
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [makeXlsxFile('65-abort.xlsx')] } });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /lanjut ke pemetaan/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /lanjut ke pemetaan/i }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /jalankan pratinjau & validasi/i })
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /mulai import/i }));
+
+    await waitFor(() => {
+      expect(onCommitChunk).toHaveBeenCalledTimes(1);
+    });
+
+    expect(
+      await screen.findByText(/import terhenti pada chunk 1 dari 2/i)
+    ).toBeDefined();
+    expect(
+      screen.queryByText(/seluruh batch import telah selesai diproses/i)
+    ).toBeNull();
+
+    // All 65 rows (50 failed in chunk 1 + 15 unsent in chunk 2) are accounted for
+    const failedCard = screen.getByTestId('summary-failed');
+    expect(within(failedCard).getByText('65')).toBeDefined();
+
+    // CSV export includes unsent chunk 2 rows with abort reason
+    fireEvent.click(
+      screen.getByRole('button', { name: /unduh laporan baris gagal \(\.csv\)/i })
+    );
+    expect(mockExportFailedRowsCsv).toHaveBeenCalledTimes(1);
+    const exportedRows = mockExportFailedRowsCsv.mock.calls[0][1];
+    expect(exportedRows).toHaveLength(65);
+    expect(exportedRows[50]).toEqual(
+      expect.arrayContaining([
+        52,
+        'Baris 52',
+        'Tidak diproses karena proses terhenti pada chunk 1 dari 2.',
+      ])
+    );
   });
 });
