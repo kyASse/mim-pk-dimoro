@@ -345,4 +345,85 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(unauthRes.message).toContain('UNAUTHORIZED');
     expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
   });
+
+  it('kalender bulk import actions should reject unauthorized/non-manager roles and require KATEGORI_ALLOWED_ROLES', async () => {
+    const { KATEGORI_ALLOWED_ROLES } = await import('@/lib/constants/kategori');
+    const {
+      dryRunImportKalenderAction,
+      prepareImportKalenderCategoriesAction,
+      commitImportKalenderBatchAction,
+    } = await import('@/app/admin/kalender/import-actions');
+
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const dryRes = await dryRunImportKalenderAction({
+        rows: [{ rowNumber: 2, raw: { judul: 'MPLS', tanggal: '2026-07-13', kategori: 'Kegiatan Sekolah' } }],
+      });
+      expect(dryRes.success).toBe(false);
+      expect(dryRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const prepRes = await prepareImportKalenderCategoriesAction({
+        categoriesToCreate: [{ rawName: 'Outing', nama: 'Outing', color_token: 'emerald' }],
+      });
+      expect(prepRes.success).toBe(false);
+      expect(prepRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const commitRes = await commitImportKalenderBatchAction({
+        duplicateStrategy: 'skip',
+        importSessionId: 'sess-kal-sec',
+        chunkIndex: 1,
+        totalChunks: 1,
+        rows: [{ rowNumber: 2, raw: { judul: 'MPLS', tanggal: '2026-07-13', kategori: 'Kegiatan Sekolah' } }],
+      });
+      expect(commitRes.success).toBe(false);
+      expect(commitRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+
+    const unauthDryRes = await dryRunImportKalenderAction({
+      rows: [{ rowNumber: 2, raw: { judul: 'MPLS', tanggal: '2026-07-13', kategori: 'Kegiatan Sekolah' } }],
+    });
+    expect(unauthDryRes.success).toBe(false);
+    expect(unauthDryRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const unauthPrepRes = await prepareImportKalenderCategoriesAction({
+      categoriesToCreate: [{ rawName: 'Outing', nama: 'Outing', color_token: 'emerald' }],
+    });
+    expect(unauthPrepRes.success).toBe(false);
+    expect(unauthPrepRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const unauthCommitRes = await commitImportKalenderBatchAction({
+      duplicateStrategy: 'skip',
+      importSessionId: 'sess-kal-unauth',
+      chunkIndex: 1,
+      totalChunks: 1,
+      rows: [{ rowNumber: 2, raw: { judul: 'MPLS', tanggal: '2026-07-13', kategori: 'Kegiatan Sekolah' } }],
+    });
+    expect(unauthCommitRes.success).toBe(false);
+    expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+  });
 });
