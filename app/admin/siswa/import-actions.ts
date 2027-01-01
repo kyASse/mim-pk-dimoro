@@ -431,6 +431,12 @@ function buildInsertPayload(data: SiswaEmisNormalizedRow): SiswaInsertPayload {
   };
 }
 
+function hasExplicitNonEmptyStatus(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  const normalized = typeof value === 'string' ? value.trim().replace(/^'+/, '') : value;
+  return sanitizeImportText(normalized).length > 0;
+}
+
 function buildNonEmptyUpdatePayload(
   data: SiswaEmisNormalizedRow,
   rawRecord: Record<string, unknown>,
@@ -456,8 +462,8 @@ function buildNonEmptyUpdatePayload(
   if (data.alamat !== null && data.alamat !== '') payload.alamat = data.alamat;
   if (data.tahun_masuk !== null) payload.tahun_masuk = data.tahun_masuk;
 
-  // Lindungi status_siswa eksisting jika sel mentah kosong/placeholder
-  if (sanitizeImportText(rawRecord.status_siswa).length > 0) {
+  // Lindungi status_siswa eksisting jika sel mentah kosong/placeholder (termasuk awalan apostrof)
+  if (hasExplicitNonEmptyStatus(rawRecord.status_siswa)) {
     payload.status_siswa = data.status_siswa;
   }
 
@@ -494,7 +500,7 @@ export async function dryRunImportSiswaAction(input: {
 
     const unresolvedMap = new Map<string, UnresolvedRombelSummary>();
     const normalizedRows = buildNormalizedRows(rawRows).map((row) => {
-      if (!row.data.rombel_raw) {
+      if (row.status === 'error' || !row.data.rombel_raw) {
         return row;
       }
 
@@ -652,6 +658,17 @@ export async function prepareImportRombelsAction(input: {
       existingByLowerName.set(normalizeNameKey(row.nama), row);
     }
 
+    // Tolak seluruh permintaan sebelum insert apa pun jika ada rombel arsip
+    for (const item of validatedItems) {
+      const existing = existingByLowerName.get(normalizeNameKey(item.nama));
+      if (existing && existing.is_active === false) {
+        return {
+          success: false,
+          message: `Rombel "${existing.nama}" sudah ada namun berstatus arsip pada tahun ajaran ${tahunAjaran}. Pulihkan rombel tersebut terlebih dahulu atau petakan ke rombel aktif lain.`,
+        };
+      }
+    }
+
     const resolvedMap: Record<string, { id: string; nama: string }> = {};
     let createdCount = 0;
 
@@ -660,12 +677,6 @@ export async function prepareImportRombelsAction(input: {
       const existing = existingByLowerName.get(lowerKey);
 
       if (existing) {
-        if (existing.is_active === false) {
-          return {
-            success: false,
-            message: `Rombel "${existing.nama}" sudah ada namun berstatus arsip pada tahun ajaran ${tahunAjaran}. Pulihkan rombel tersebut terlebih dahulu atau petakan ke rombel aktif lain.`,
-          };
-        }
         resolvedMap[item.rawName] = { id: existing.id, nama: existing.nama };
         continue;
       }

@@ -468,12 +468,13 @@ describe('app/admin/siswa/import-actions', () => {
               rombel: 'Kelas 1A',
             },
           },
-          // 8. Validation error row
+          // 8. Validation error row (with unresolved rombel that must not pollute unresolvedRombels)
           {
             rowNumber: 9,
             raw: {
               nama_lengkap: '',
               nisn: '123',
+              rombel: 'Kelas Error 9X',
             },
           },
         ],
@@ -655,6 +656,39 @@ describe('app/admin/siswa/import-actions', () => {
       expect(res.success).toBe(false);
       expect(res.message).toMatch(/arsip/i);
       expect(res.message).toContain('Kelas 3A');
+    });
+
+    it('performs zero inserts when batch contains [newRombel, archivedRombel]', async () => {
+      const mockDb = createMockAdminClient({
+        rombels: [
+          {
+            id: 'r-arch-4a',
+            nama: 'Kelas 4A',
+            tingkat: 4,
+            tahun_ajaran: '2026/2027',
+            is_active: false,
+          },
+        ],
+      });
+      mockCreateAdminClient.mockResolvedValue(mockDb.client);
+
+      const { prepareImportRombelsAction } = await import('../import-actions');
+
+      const res = await prepareImportRombelsAction({
+        tahunAjaran: '2026/2027',
+        rombelsToCreate: [
+          { rawName: 'Kelas 4B', nama: 'Kelas 4B', tingkat: 4 },
+          { rawName: 'Kelas 4A', nama: 'kelas 4a', tingkat: 4 },
+        ],
+      });
+
+      expect(res.success).toBe(false);
+      expect(res.message).toMatch(/arsip/i);
+      expect(res.message).toContain('Kelas 4A');
+      const insertCalls = mockDb.calls.filter((c) => c.table === 'rombel' && c.op === 'insert');
+      expect(insertCalls).toHaveLength(0);
+      expect(mockRecordAuditLog).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
     });
   });
 
@@ -872,6 +906,65 @@ describe('app/admin/siswa/import-actions', () => {
       const updateCalls = mockDb.calls.filter((c) => c.table === 'siswa' && c.op === 'update');
       const payload = updateCalls[0].payload as Record<string, unknown>;
       expect(payload.status_siswa).toBe('mutasi');
+    });
+
+    it('does not include status_siswa on update when raw.status_siswa is apostrophe-prefixed placeholder or whitespace', async () => {
+      const mockDb = createMockAdminClient({
+        siswa: [
+          {
+            id: 's-keep-1',
+            nama_lengkap: 'Siswa Lulus Satu',
+            tanggal_lahir: '2014-01-01',
+            nisn: '0444444441',
+            nik: null,
+            status_siswa: 'lulus',
+          },
+          {
+            id: 's-keep-2',
+            nama_lengkap: 'Siswa Nonaktif Dua',
+            tanggal_lahir: '2014-01-02',
+            nisn: '0444444442',
+            nik: null,
+            status_siswa: 'nonaktif',
+          },
+        ],
+      });
+      mockCreateAdminClient.mockResolvedValue(mockDb.client);
+
+      const { commitImportSiswaBatchAction } = await import('../import-actions');
+
+      const res = await commitImportSiswaBatchAction({
+        tahunAjaran: '2026/2027',
+        duplicateStrategy: 'update',
+        importSessionId: 'sess-upd-apostrophe',
+        chunkIndex: 1,
+        totalChunks: 1,
+        rows: [
+          {
+            rowNumber: 2,
+            raw: {
+              nama_lengkap: 'Siswa Lulus Satu',
+              nisn: '0444444441',
+              status_siswa: "'-",
+            },
+          },
+          {
+            rowNumber: 3,
+            raw: {
+              nama_lengkap: 'Siswa Nonaktif Dua',
+              nisn: '0444444442',
+              status_siswa: "'   ",
+            },
+          },
+        ],
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.result?.updated).toBe(2);
+      const updateCalls = mockDb.calls.filter((c) => c.table === 'siswa' && c.op === 'update');
+      expect(updateCalls).toHaveLength(2);
+      expect(updateCalls[0].payload as Record<string, unknown>).not.toHaveProperty('status_siswa');
+      expect(updateCalls[1].payload as Record<string, unknown>).not.toHaveProperty('status_siswa');
     });
 
     it('isolates per-row DB error (23505) to failedRows without aborting remaining rows in chunk', async () => {
