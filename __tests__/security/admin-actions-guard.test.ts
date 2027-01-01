@@ -305,4 +305,44 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
     expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
   });
+
+  it('updateSiswaAction should reject unauthorized/non-manager roles and require SISWA_IMPORT_ALLOWED_ROLES', async () => {
+    const { SISWA_IMPORT_ALLOWED_ROLES } = await import('@/lib/validations/siswa');
+    const { updateSiswaAction } = await import('@/app/admin/siswa/actions');
+
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+
+    const fd = new FormData();
+    fd.append('nama_lengkap', 'Ahmad');
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const res = await updateSiswaAction('siswa-1', fd);
+      expect(res.success).toBe(false);
+      expect(res.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+
+    const unauthRes = await updateSiswaAction('siswa-1', fd);
+    expect(unauthRes.success).toBe(false);
+    expect(unauthRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+  });
 });

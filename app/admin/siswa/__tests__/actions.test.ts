@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { revalidatePath } from 'next/cache';
 import { requireAdminSession } from '@/lib/auth/guard';
+import { recordAuditLog } from '@/lib/auth/guards';
+import { SISWA_IMPORT_ALLOWED_ROLES } from '@/lib/validations/siswa';
 import {
   createRombelAction,
   updateRombelAction,
@@ -8,6 +10,7 @@ import {
   deleteRombelAction,
   assignSiswaRombelAction,
   createSiswaAction,
+  updateSiswaAction,
   importSiswaFromPendaftarAction,
   searchParentProfilesAction,
   linkExistingParentAccountAction,
@@ -25,6 +28,10 @@ vi.mock('@/lib/auth/guard', () => ({
     role: 'admin',
     profile: { id: 'admin-1', role: 'admin', nama_lengkap: 'Admin' },
   }),
+}));
+
+vi.mock('@/lib/auth/guards', () => ({
+  recordAuditLog: vi.fn().mockResolvedValue({ success: true }),
 }));
 
 // Mock Supabase clients
@@ -520,6 +527,17 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
         tanggal_lahir: '2019-05-01',
         rombel_id: 'rombel-arsip',
         kelompok: 'Kelas 1 Lama',
+        nisn: null,
+        nik: null,
+        nis_lokal: null,
+        jenis_kelamin: null,
+        tempat_lahir: null,
+        nama_ayah: null,
+        nama_ibu: null,
+        nomor_telepon_ortu: null,
+        alamat: null,
+        status_siswa: 'aktif',
+        tahun_masuk: null,
       });
       expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
       expect(revalidatePath).toHaveBeenCalledWith('/admin');
@@ -541,6 +559,13 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
                     tanggal_lahir: '2019-03-10',
                     status_pendaftaran: 'Diterima',
                     diterima_di_kelas: 'Kelas 1A',
+                    nomor_induk: null,
+                    jenis_kelamin: null,
+                    tempat_lahir: null,
+                    nama_ayah_kandung: null,
+                    nama_ibu_kandung: null,
+                    nomor_telepon: null,
+                    alamat_lengkap: null,
                   },
                   error: null,
                 }),
@@ -597,9 +622,414 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
         rombel_id: 'rombel-arsip',
         kelompok: 'Kelas 1 Lama',
         pendaftar_asli_id: 'pend-1',
+        nik: null,
+        nis_lokal: null,
+        jenis_kelamin: null,
+        tempat_lahir: null,
+        nama_ayah: null,
+        nama_ibu: null,
+        nomor_telepon_ortu: null,
+        alamat: null,
+        status_siswa: 'aktif',
       });
       expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
       expect(revalidatePath).toHaveBeenCalledWith('/admin');
+    });
+  });
+
+  describe('createSiswaAction (EMIS fields & validation)', () => {
+    it('inserts full EMIS fields cleanly when valid', async () => {
+      const mockSiswaInsert = vi.fn().mockResolvedValue({ error: null });
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'rombel') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'rombel-1a', nama: 'Kelas 1A', is_active: true },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'siswa') {
+          return { insert: mockSiswaInsert };
+        }
+        return {};
+      });
+
+      const fd = new FormData();
+      fd.append('nama_lengkap', '  Fatimah Zahra  ');
+      fd.append('tanggal_lahir', '2019-08-20');
+      fd.append('rombel_id', 'rombel-1a');
+      fd.append('nisn', '0123456789');
+      fd.append('nik', '3315012008190001');
+      fd.append('nis_lokal', '2026/001');
+      fd.append('jenis_kelamin', 'P');
+      fd.append('tempat_lahir', '  Grobogan  ');
+      fd.append('nama_ayah', '  Bambang  ');
+      fd.append('nama_ibu', '  Aminah  ');
+      fd.append('nomor_telepon_ortu', '081234567890');
+      fd.append('alamat', '  Jl. Raya Dimoro No. 1  ');
+      fd.append('status_siswa', 'aktif');
+      fd.append('tahun_masuk', '2026');
+
+      const res = await createSiswaAction(fd);
+      expect(res.success).toBe(true);
+      expect(mockSiswaInsert).toHaveBeenCalledWith({
+        nama_lengkap: 'Fatimah Zahra',
+        tanggal_lahir: '2019-08-20',
+        rombel_id: 'rombel-1a',
+        kelompok: 'Kelas 1A',
+        nisn: '0123456789',
+        nik: '3315012008190001',
+        nis_lokal: '2026/001',
+        jenis_kelamin: 'P',
+        tempat_lahir: 'Grobogan',
+        nama_ayah: 'Bambang',
+        nama_ibu: 'Aminah',
+        nomor_telepon_ortu: '081234567890',
+        alamat: 'Jl. Raya Dimoro No. 1',
+        status_siswa: 'aktif',
+        tahun_masuk: 2026,
+      });
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin');
+    });
+
+    it('rejects invalid NISN without hitting DB and maps DB 23505 to friendly message', async () => {
+      const invalidFd = new FormData();
+      invalidFd.append('nama_lengkap', 'Fatimah Zahra');
+      invalidFd.append('nisn', '12345');
+
+      const invalidRes = await createSiswaAction(invalidFd);
+      expect(invalidRes.success).toBe(false);
+      expect(invalidRes.message).toContain('NISN');
+      expect(mockSupabase.from).not.toHaveBeenCalled();
+
+      const mockSiswaInsert = vi.fn().mockResolvedValue({
+        error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+      });
+      mockSupabase.from.mockReturnValue({ insert: mockSiswaInsert });
+
+      const dupFd = new FormData();
+      dupFd.append('nama_lengkap', 'Fatimah Zahra');
+      dupFd.append('nisn', '0123456789');
+
+      const dupRes = await createSiswaAction(dupFd);
+      expect(dupRes).toEqual({
+        success: false,
+        message: 'NISN sudah terdaftar pada siswa lain.',
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateSiswaAction', () => {
+    it('requires SISWA_IMPORT_ALLOWED_ROLES, syncs kelompok from active rombel, records audit log, and revalidates routes', async () => {
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { id: 'siswa-1' }, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'rombel') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'rombel-2a', nama: 'Kelas 2A', is_active: true },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'siswa') {
+          return { update: mockUpdate };
+        }
+        return {};
+      });
+
+      const fd = new FormData();
+      fd.append('nama_lengkap', '  Fatimah Zahra Update  ');
+      fd.append('tanggal_lahir', '2019-08-20');
+      fd.append('rombel_id', 'rombel-2a');
+      fd.append('nisn', '0123456789');
+      fd.append('nik', '3315012008190001');
+      fd.append('nis_lokal', '2026/001');
+      fd.append('jenis_kelamin', 'P');
+      fd.append('tempat_lahir', 'Grobogan');
+      fd.append('nama_ayah', 'Bambang');
+      fd.append('nama_ibu', 'Aminah');
+      fd.append('nomor_telepon_ortu', '081234567890');
+      fd.append('alamat', 'Dimoro');
+      fd.append('status_siswa', 'mutasi');
+      fd.append('tahun_masuk', '2026');
+
+      const res = await updateSiswaAction('siswa-1', fd);
+      expect(res.success).toBe(true);
+      expect(requireAdminSession).toHaveBeenCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        nama_lengkap: 'Fatimah Zahra Update',
+        tanggal_lahir: '2019-08-20',
+        rombel_id: 'rombel-2a',
+        kelompok: 'Kelas 2A',
+        nisn: '0123456789',
+        nik: '3315012008190001',
+        nis_lokal: '2026/001',
+        jenis_kelamin: 'P',
+        tempat_lahir: 'Grobogan',
+        nama_ayah: 'Bambang',
+        nama_ibu: 'Aminah',
+        nomor_telepon_ortu: '081234567890',
+        alamat: 'Dimoro',
+        status_siswa: 'mutasi',
+        tahun_masuk: 2026,
+      });
+      expect(mockEq).toHaveBeenCalledWith('id', 'siswa-1');
+      expect(mockSelect).toHaveBeenCalledWith('id');
+      expect(recordAuditLog).toHaveBeenCalledWith(
+        mockSupabase,
+        expect.objectContaining({
+          userId: 'admin-1',
+          tableName: 'siswa',
+          action: 'UPDATE',
+          recordId: 'siswa-1',
+        }),
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin');
+    });
+
+    it('clears kelompok when rombel_id is null and still succeeds if recordAuditLog throws', async () => {
+      vi.mocked(recordAuditLog).mockRejectedValueOnce(new Error('audit down'));
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { id: 'siswa-1' }, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
+      mockSupabase.from.mockReturnValue({ update: mockUpdate });
+
+      const fd = new FormData();
+      fd.append('nama_lengkap', 'Fatimah');
+      fd.append('rombel_id', 'NONE');
+
+      const res = await updateSiswaAction('siswa-1', fd);
+      expect(res.success).toBe(true);
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rombel_id: null,
+          kelompok: null,
+          status_siswa: 'aktif',
+        }),
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin');
+    });
+
+    it('rejects archived rombel, empty siswaId, not-found row, and maps 23505', async () => {
+      const fd = new FormData();
+      fd.append('nama_lengkap', 'Fatimah');
+
+      const emptyRes = await updateSiswaAction('   ', fd);
+      expect(emptyRes).toEqual({ success: false, message: 'ID siswa tidak valid.' });
+      expect(mockSupabase.from).not.toHaveBeenCalled();
+
+      // Archived rombel
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'rombel') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'rombel-arsip', nama: 'Kelas 1 Lama', is_active: false },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+      const archivedFd = new FormData();
+      archivedFd.append('nama_lengkap', 'Fatimah');
+      archivedFd.append('rombel_id', 'rombel-arsip');
+
+      const archivedRes = await updateSiswaAction('siswa-1', archivedFd);
+      expect(archivedRes).toEqual({
+        success: false,
+        message: 'Rombel sudah diarsipkan dan tidak dapat menerima siswa baru.',
+      });
+
+      // Not found
+      const mockNotFound = vi.fn().mockResolvedValue({ data: null, error: null });
+      mockSupabase.from.mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({ maybeSingle: mockNotFound }),
+          }),
+        }),
+      });
+      const nfRes = await updateSiswaAction('siswa-missing', fd);
+      expect(nfRes).toEqual({
+        success: false,
+        message: 'Data siswa tidak ditemukan.',
+      });
+      expect(recordAuditLog).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
+
+      // 23505 duplicate NISN
+      const mockDup = vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '23505', message: 'duplicate key value' },
+      });
+      mockSupabase.from.mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({ maybeSingle: mockDup }),
+          }),
+        }),
+      });
+      const dupRes = await updateSiswaAction('siswa-1', fd);
+      expect(dupRes).toEqual({
+        success: false,
+        message: 'NISN sudah terdaftar pada siswa lain.',
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('importSiswaFromPendaftarAction (EMIS mapping)', () => {
+    it('copies 16-digit nomor_induk to nik and normalizes Laki-laki + parent/address fields', async () => {
+      const mockSelectPendaftar = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({
+            data: {
+              id: 'pend-nik',
+              nama_lengkap: 'Muhammad Ali',
+              tanggal_lahir: '2019-01-15',
+              status_pendaftaran: 'Diterima',
+              diterima_di_kelas: 'Kelas 1A',
+              nomor_induk: ' 3315011501190002 ',
+              jenis_kelamin: 'Laki-laki',
+              tempat_lahir: ' Grobogan ',
+              nama_ayah_kandung: ' Hasan ',
+              nama_ibu_kandung: ' Fatimah ',
+              nomor_telepon: ' 08123456789 ',
+              alamat_lengkap: ' Ds. Dimoro ',
+            },
+            error: null,
+          }),
+        }),
+      });
+      const mockSiswaInsert = vi.fn().mockResolvedValue({ error: null });
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'pendaftar') return { select: mockSelectPendaftar };
+        if (table === 'siswa') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+            insert: mockSiswaInsert,
+          };
+        }
+        return {};
+      });
+
+      const fd = new FormData();
+      fd.append('pendaftar_id', 'pend-nik');
+
+      const res = await importSiswaFromPendaftarAction(fd);
+      expect(res.success).toBe(true);
+      expect(mockSelectPendaftar).toHaveBeenCalledWith(
+        'id, nama_lengkap, tanggal_lahir, status_pendaftaran, diterima_di_kelas, nomor_induk, jenis_kelamin, tempat_lahir, nama_ayah_kandung, nama_ibu_kandung, nomor_telepon, alamat_lengkap',
+      );
+      expect(mockSiswaInsert).toHaveBeenCalledWith({
+        nama_lengkap: 'Muhammad Ali',
+        tanggal_lahir: '2019-01-15',
+        rombel_id: null,
+        kelompok: 'Kelas 1A',
+        pendaftar_asli_id: 'pend-nik',
+        nik: '3315011501190002',
+        nis_lokal: null,
+        jenis_kelamin: 'L',
+        tempat_lahir: 'Grobogan',
+        nama_ayah: 'Hasan',
+        nama_ibu: 'Fatimah',
+        nomor_telepon_ortu: '08123456789',
+        alamat: 'Ds. Dimoro',
+        status_siswa: 'aktif',
+      });
+    });
+
+    it('copies non-16-digit nomor_induk (truncated to 40 chars) to nis_lokal and invalid gender to null', async () => {
+      const mockSiswaInsert = vi.fn().mockResolvedValue({ error: null });
+      const longNomorInduk = `NIS-${'1'.repeat(45)}`;
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'pendaftar') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'pend-nis',
+                    nama_lengkap: 'Aisyah',
+                    tanggal_lahir: '2019-02-20',
+                    status_pendaftaran: 'Akun Dibuat',
+                    diterima_di_kelas: 'Kelas 1B',
+                    nomor_induk: longNomorInduk,
+                    jenis_kelamin: 'Tidak diketahui',
+                    tempat_lahir: '   ',
+                    nama_ayah_kandung: '',
+                    nama_ibu_kandung: 'Khadijah',
+                    nomor_telepon: '   ',
+                    alamat_lengkap: null,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'siswa') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+            insert: mockSiswaInsert,
+          };
+        }
+        return {};
+      });
+
+      const fd = new FormData();
+      fd.append('pendaftar_id', 'pend-nis');
+
+      const res = await importSiswaFromPendaftarAction(fd);
+      expect(res.success).toBe(true);
+      expect(mockSiswaInsert).toHaveBeenCalledWith({
+        nama_lengkap: 'Aisyah',
+        tanggal_lahir: '2019-02-20',
+        rombel_id: null,
+        kelompok: 'Kelas 1B',
+        pendaftar_asli_id: 'pend-nis',
+        nik: null,
+        nis_lokal: longNomorInduk.slice(0, 40),
+        jenis_kelamin: null,
+        tempat_lahir: null,
+        nama_ayah: null,
+        nama_ibu: 'Khadijah',
+        nomor_telepon_ortu: null,
+        alamat: null,
+        status_siswa: 'aktif',
+      });
     });
   });
 
