@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AcademicCalendarEventLike } from '@/lib/utils/academic-year';
 import * as calendarExport from '@/lib/utils/calendar-export';
@@ -80,8 +80,8 @@ describe('AcademicYearDownloadDialog Component', () => {
     );
   });
 
-  it('calls exportAcademicYearToExcel and downloadAcademicYearICal for selected academic year', () => {
-    const excelSpy = vi.spyOn(calendarExport, 'exportAcademicYearToExcel').mockReturnValue(true);
+  it('calls exportAcademicYearToExcel and downloadAcademicYearICal for selected academic year', async () => {
+    const excelSpy = vi.spyOn(calendarExport, 'exportAcademicYearToExcel').mockResolvedValue(true);
     const icsSpy = vi.spyOn(calendarExport, 'downloadAcademicYearICal').mockReturnValue(true);
 
     render(<AcademicYearDownloadDialog events={sampleEvents} source="public" />);
@@ -91,7 +91,9 @@ describe('AcademicYearDownloadDialog Component', () => {
     fireEvent.change(select, { target: { value: '2025/2026' } });
     expect(screen.getByText(/1 agenda terdaftar/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Unduh Excel/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Unduh Excel/i }));
+    });
     expect(excelSpy).toHaveBeenCalledWith(sampleEvents, '2025/2026');
 
     fireEvent.click(screen.getByRole('button', { name: /Sinkron Kalender HP/i }));

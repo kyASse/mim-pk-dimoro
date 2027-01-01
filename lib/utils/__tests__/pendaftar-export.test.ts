@@ -1,22 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('xlsx', () => {
-  const mockUtils = {
-    aoa_to_sheet: vi.fn().mockReturnValue({}),
-    book_new: vi.fn().mockReturnValue({}),
-    book_append_sheet: vi.fn(),
-  };
-  return {
-    default: {
-      utils: mockUtils,
-      writeFile: vi.fn(),
-    },
-    utils: mockUtils,
-    writeFile: vi.fn(),
-  };
+const { mockToFile, mockWriteXlsxFile } = vi.hoisted(() => {
+  const toFile = vi.fn().mockResolvedValue(undefined);
+  const writeXlsx = vi.fn().mockReturnValue({
+    toFile,
+    toBlob: vi.fn().mockResolvedValue(new Blob()),
+    toArrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(0)),
+  });
+  return { mockToFile: toFile, mockWriteXlsxFile: writeXlsx };
 });
 
-import * as XLSX from 'xlsx';
+vi.mock('write-excel-file/browser', () => ({
+  default: mockWriteXlsxFile,
+}));
+
 import { prepareEmisDapodikRows, EMIS_DAPODIK_HEADERS, exportToExcelEmisDapodik } from '../pendaftar-export';
 
 describe('pendaftar-export utility', () => {
@@ -112,19 +109,41 @@ describe('pendaftar-export utility', () => {
     expect(rows[0][18]).toBe('Speech Delay, ADHD');
   });
 
-  it('triggers XLSX.writeFile when exportToExcelEmisDapodik is executed', () => {
+  it('sanitizes formula injection payloads in free-text cells', () => {
+    const mockPendaftar = [
+      {
+        id: 'p-3',
+        nama_lengkap: '=CMD()',
+        alamat_lengkap: '+628123456',
+        nama_ayah_kandung: '  @formula',
+        tk_asal: '-TK Bahaya',
+      },
+    ];
+    const rows = prepareEmisDapodikRows(mockPendaftar, new Map());
+    expect(rows[0][3]).toBe("'=CMD()");
+    expect(rows[0][17]).toBe("'-TK Bahaya");
+    expect(rows[0][19]).toBe("'+628123456");
+    expect(rows[0][24]).toBe("'  @formula");
+  });
+
+  it('calls write-excel-file/browser and returns true when exportToExcelEmisDapodik is executed', async () => {
     const mockPendaftar = [
       {
         id: 'p-1',
         nama_lengkap: 'Ahmad Faiz',
       },
     ];
-    exportToExcelEmisDapodik(mockPendaftar, new Map());
-    expect(XLSX.writeFile).toHaveBeenCalled();
+    const ok = await exportToExcelEmisDapodik(mockPendaftar, new Map());
+    expect(ok).toBe(true);
+    expect(mockWriteXlsxFile).toHaveBeenCalledTimes(1);
+    expect(mockToFile).toHaveBeenCalledWith(
+      expect.stringMatching(/^data_ppdb_emis_dapodik_mim_pk_dimoro_\d{4}-\d{2}-\d{2}\.xlsx$/)
+    );
   });
 
-  it('does nothing when pendaftarList is empty', () => {
-    exportToExcelEmisDapodik([], new Map());
-    expect(XLSX.writeFile).not.toHaveBeenCalled();
+  it('returns false and does not write file when pendaftarList is empty', async () => {
+    const ok = await exportToExcelEmisDapodik([], new Map());
+    expect(ok).toBe(false);
+    expect(mockWriteXlsxFile).not.toHaveBeenCalled();
   });
 });

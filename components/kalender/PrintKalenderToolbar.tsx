@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, FileSpreadsheet, Printer } from 'lucide-react';
@@ -35,6 +35,7 @@ export default function PrintKalenderToolbar({
   const router = useRouter();
   const selectId = useId();
   const hasTriggeredAutoPrint = useRef(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const yearEvents = useMemo(
     () => filterEventsByAcademicYear(events, academicYear),
@@ -56,12 +57,21 @@ export default function PrintKalenderToolbar({
     router.push(`/kalender-akademik/cetak?tahun=${param}${suffix}`);
   };
 
-  const handleDownloadExcel = () => {
-    const ok = exportAcademicYearToExcel(events, academicYear);
-    if (ok) {
-      toast.success(`Agenda TA ${academicYear} berhasil diunduh (.xlsx)`);
-    } else {
-      toast.info(`Belum ada agenda untuk Tahun Ajaran ${academicYear}`);
+  const handleDownloadExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const ok = await exportAcademicYearToExcel(events, academicYear);
+      if (ok) {
+        toast.success(`Agenda TA ${academicYear} berhasil diunduh (.xlsx)`);
+      } else {
+        toast.info(`Belum ada agenda untuk Tahun Ajaran ${academicYear}`);
+      }
+    } catch (error) {
+      console.error('Gagal mengekspor Excel kalender:', error);
+      toast.error('Gagal mengekspor file Excel. Silakan coba lagi.');
+    } finally {
+      setIsExportingExcel(false);
     }
   };
 
@@ -100,7 +110,7 @@ export default function PrintKalenderToolbar({
         <Button
           type="button"
           variant="outline"
-          disabled={yearEvents.length === 0}
+          disabled={yearEvents.length === 0 || isExportingExcel}
           onClick={handleDownloadExcel}
           className="gap-1.5 h-10 sm:h-9 text-xs font-semibold"
         >

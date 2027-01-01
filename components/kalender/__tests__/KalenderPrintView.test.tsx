@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AcademicCalendarEventLike } from '@/lib/utils/academic-year';
 import type { MasterKategoriRecord } from '@/lib/utils/kategori';
@@ -221,8 +221,8 @@ describe('KalenderPrintView & PrintKalenderToolbar', () => {
   });
 
   describe('PrintKalenderToolbar', () => {
-    it('renders safe back link, triggers window.print, triggers Excel export, and changes academic year', () => {
-      const excelSpy = vi.spyOn(calendarExport, 'exportAcademicYearToExcel').mockReturnValue(true);
+    it('renders safe back link, triggers window.print, triggers Excel export, and changes academic year', async () => {
+      const excelSpy = vi.spyOn(calendarExport, 'exportAcademicYearToExcel').mockResolvedValue(true);
 
       render(
         <PrintKalenderToolbar
@@ -240,7 +240,9 @@ describe('KalenderPrintView & PrintKalenderToolbar', () => {
       expect(window.print).toHaveBeenCalledTimes(1);
 
       fireEvent.click(screen.getByRole('button', { name: /Unduh Excel/i }));
-      expect(excelSpy).toHaveBeenCalledWith(sampleEvents, '2026/2027');
+      await waitFor(() => {
+        expect(excelSpy).toHaveBeenCalledWith(sampleEvents, '2026/2027');
+      });
 
       const yearSelect = screen.getByLabelText(/Tahun Ajaran/i);
       fireEvent.change(yearSelect, { target: { value: '2025/2026' } });

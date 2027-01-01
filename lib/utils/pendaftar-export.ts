@@ -1,4 +1,8 @@
-import * as XLSX from 'xlsx';
+import {
+  sanitizeSpreadsheetFormulaForExport,
+  writeSpreadsheetFile,
+  type SpreadsheetSheetData,
+} from '@/lib/import/spreadsheet';
 
 export const EMIS_DAPODIK_HEADERS = [
   'No',
@@ -47,123 +51,161 @@ export const EMIS_DAPODIK_HEADERS = [
   'Tanggal Pendaftaran',
 ];
 
+function safeText(value: unknown, fallback = '-'): string {
+  if (value === null || value === undefined || value === '') {
+    return sanitizeSpreadsheetFormulaForExport(fallback);
+  }
+  return sanitizeSpreadsheetFormulaForExport(String(value));
+}
+
+function safeNumberOrDash(value: unknown): string | number {
+  if (typeof value === 'number' && !Number.isNaN(value)) {
+    return value;
+  }
+  if (value === null || value === undefined || value === '') {
+    return '-';
+  }
+  return sanitizeSpreadsheetFormulaForExport(String(value));
+}
+
+function formatDateId(value: unknown): string {
+  if (typeof value !== 'string' && !(value instanceof Date)) {
+    return '-';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '-';
+  }
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+function formatKebutuhanKhusus(
+  hasSpecialNeeds: unknown,
+  rawList: unknown
+): string {
+  if (!hasSpecialNeeds) {
+    return 'Tidak Ada';
+  }
+
+  let list: unknown[] = [];
+  if (Array.isArray(rawList)) {
+    list = rawList;
+  } else if (typeof rawList === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(rawList || '[]');
+      list = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      list = [];
+    }
+  }
+
+  const text = list.length > 0 ? list.map(String).join(', ') : 'Ada (Belum dirinci)';
+  return sanitizeSpreadsheetFormulaForExport(text);
+}
+
 export function prepareEmisDapodikRows(
-  pendaftarList: Array<Record<string, any>>,
+  pendaftarList: Array<Record<string, unknown>>,
   regIdMap: Map<string, string>
 ): Array<Array<string | number>> {
   return pendaftarList.map((item, index) => {
-    const regId = regIdMap.get(item.id) || `MIM-2026-${String(index + 1).padStart(3, '0')}`;
+    const idKey = typeof item.id === 'string' ? item.id : '';
+    const regId =
+      regIdMap.get(idKey) || `MIM-2026-${String(index + 1).padStart(3, '0')}`;
+    const rawGender = item.jenis_kelamin;
     const gender =
-      item.jenis_kelamin === 'L'
+      rawGender === 'L'
         ? 'Laki-laki'
-        : item.jenis_kelamin === 'P'
+        : rawGender === 'P'
         ? 'Perempuan'
-        : item.jenis_kelamin || '-';
-
-    const tglLahirFormatted = item.tanggal_lahir
-      ? new Date(item.tanggal_lahir).toLocaleDateString('id-ID', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-      : '-';
-
-    const tglDaftarFormatted = item.created_at
-      ? new Date(item.created_at).toLocaleDateString('id-ID', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-      : '-';
-
-    const tglDiterimaFormatted = item.diterima_pada_tanggal
-      ? new Date(item.diterima_pada_tanggal).toLocaleDateString('id-ID', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-      : '-';
-
-    let kebutuhanKhususText = 'Tidak Ada';
-    if (item.memiliki_kebutuhan_khusus) {
-      const list = Array.isArray(item.jenis_kebutuhan_khusus)
-        ? item.jenis_kebutuhan_khusus
-        : typeof item.jenis_kebutuhan_khusus === 'string'
-        ? JSON.parse(item.jenis_kebutuhan_khusus || '[]')
-        : [];
-      kebutuhanKhususText = list.length > 0 ? list.join(', ') : 'Ada (Belum dirinci)';
-    }
+        : safeText(rawGender);
 
     return [
       index + 1,
-      regId,
-      item.nomor_induk || '-',
-      item.nama_lengkap || '-',
-      item.nama_panggilan || '-',
+      sanitizeSpreadsheetFormulaForExport(regId),
+      safeText(item.nomor_induk),
+      safeText(item.nama_lengkap),
+      safeText(item.nama_panggilan),
       gender,
-      item.tempat_lahir || '-',
-      tglLahirFormatted,
-      item.agama || 'Islam',
-      item.kewarganegaraan || 'WNI',
-      item.anak_ke ?? '-',
-      item.jumlah_saudara_kandung ?? '-',
-      item.status_anak || '-',
-      item.bahasa_sehari_hari || '-',
-      item.berat_badan ?? '-',
-      item.tinggi_badan ?? '-',
-      item.golongan_darah || '-',
-      item.tk_asal || '-',
-      kebutuhanKhususText,
-      item.alamat_lengkap || '-',
-      item.jarak_tempat_tinggal || '-',
-      item.transportasi || '-',
-      item.nomor_telepon || '-',
-      item.email || '-',
-      item.nama_ayah_kandung || '-',
-      item.pendidikan_ayah || '-',
-      item.pekerjaan_ayah || '-',
-      item.nama_ibu_kandung || '-',
-      item.pendidikan_ibu || '-',
-      item.pekerjaan_ibu || '-',
-      item.gaji_orang_tua || '-',
-      item.alamat_orang_tua || '-',
-      item.wali_nama || '-',
-      item.wali_hubungan || '-',
-      item.wali_pendidikan || '-',
-      item.wali_pekerjaan || '-',
-      item.wali_telepon || '-',
-      item.wali_alamat || '-',
-      item.hobi || '-',
-      item.cita_cita || '-',
-      item.status_pendaftaran || 'Menunggu Persetujuan',
-      item.diterima_di_kelas || '-',
-      tglDiterimaFormatted,
-      tglDaftarFormatted,
+      safeText(item.tempat_lahir),
+      formatDateId(item.tanggal_lahir),
+      safeText(item.agama, 'Islam'),
+      safeText(item.kewarganegaraan, 'WNI'),
+      safeNumberOrDash(item.anak_ke),
+      safeNumberOrDash(item.jumlah_saudara_kandung),
+      safeText(item.status_anak),
+      safeText(item.bahasa_sehari_hari),
+      safeNumberOrDash(item.berat_badan),
+      safeNumberOrDash(item.tinggi_badan),
+      safeText(item.golongan_darah),
+      safeText(item.tk_asal),
+      formatKebutuhanKhusus(
+        item.memiliki_kebutuhan_khusus,
+        item.jenis_kebutuhan_khusus
+      ),
+      safeText(item.alamat_lengkap),
+      safeText(item.jarak_tempat_tinggal),
+      safeText(item.transportasi),
+      safeText(item.nomor_telepon),
+      safeText(item.email),
+      safeText(item.nama_ayah_kandung),
+      safeText(item.pendidikan_ayah),
+      safeText(item.pekerjaan_ayah),
+      safeText(item.nama_ibu_kandung),
+      safeText(item.pendidikan_ibu),
+      safeText(item.pekerjaan_ibu),
+      safeText(item.gaji_orang_tua),
+      safeText(item.alamat_orang_tua),
+      safeText(item.wali_nama),
+      safeText(item.wali_hubungan),
+      safeText(item.wali_pendidikan),
+      safeText(item.wali_pekerjaan),
+      safeText(item.wali_telepon),
+      safeText(item.wali_alamat),
+      safeText(item.hobi),
+      safeText(item.cita_cita),
+      safeText(item.status_pendaftaran, 'Menunggu Persetujuan'),
+      safeText(item.diterima_di_kelas),
+      formatDateId(item.diterima_pada_tanggal),
+      formatDateId(item.created_at),
     ];
   });
 }
 
-export function exportToExcelEmisDapodik(
-  pendaftarList: Array<Record<string, any>>,
+export async function exportToExcelEmisDapodik(
+  pendaftarList: Array<Record<string, unknown>>,
   regIdMap: Map<string, string>,
   filenamePrefix = 'data_ppdb_emis_dapodik_mim_pk_dimoro'
-) {
-  if (pendaftarList.length === 0) return;
+): Promise<boolean> {
+  if (pendaftarList.length === 0) return false;
 
   const rows = prepareEmisDapodikRows(pendaftarList, regIdMap);
-  const data = [EMIS_DAPODIK_HEADERS, ...rows];
 
-  const ws = XLSX.utils.aoa_to_sheet(data);
-
-  // Auto-width adjustment for columns
-  const colWidths = EMIS_DAPODIK_HEADERS.map((header) => ({
-    wch: Math.max(header.length + 4, 15),
-  }));
-  ws['!cols'] = colWidths;
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Data PPDB EMIS 4.0');
+  const sheet: SpreadsheetSheetData = {
+    name: 'Data PPDB EMIS 4.0',
+    columns: EMIS_DAPODIK_HEADERS.map((header) => ({
+      width: Math.max(header.length + 4, 15),
+    })),
+    rows: [
+      EMIS_DAPODIK_HEADERS.map((header) => ({
+        value: header,
+        fontWeight: 'bold',
+        type: String,
+      })),
+      ...rows.map((row) =>
+        row.map((cell) =>
+          typeof cell === 'number'
+            ? { value: cell, type: Number }
+            : { value: cell, type: String }
+        )
+      ),
+    ],
+  };
 
   const today = new Date().toISOString().split('T')[0];
-  XLSX.writeFile(wb, `${filenamePrefix}_${today}.xlsx`);
+  await writeSpreadsheetFile([sheet], `${filenamePrefix}_${today}.xlsx`);
+  return true;
 }
