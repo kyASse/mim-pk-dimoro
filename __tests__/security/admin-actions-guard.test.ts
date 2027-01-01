@@ -496,4 +496,129 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
     expect(mockRequireAdmin).toHaveBeenLastCalledWith(PENDAFTAR_IMPORT_ALLOWED_ROLES);
   });
+
+  it('prestasi bulk import actions should reject unauthorized/non-manager roles and require KATEGORI_ALLOWED_ROLES', async () => {
+    const { KATEGORI_ALLOWED_ROLES } = await import('@/lib/constants/kategori');
+    const {
+      dryRunImportPrestasiAction,
+      prepareImportPrestasiCategoriesAction,
+      commitImportPrestasiBatchAction,
+    } = await import('@/app/admin/akademik/prestasi/import-actions');
+
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const dryRes = await dryRunImportPrestasiAction({
+        rows: [
+          {
+            rowNumber: 2,
+            raw: {
+              tahun: 2026,
+              nama_prestasi: 'Juara 1 Olimpiade Matematika',
+              tingkat: 'Kabupaten',
+              nama_siswa: 'Ahmad Fauzan',
+            },
+          },
+        ],
+      });
+      expect(dryRes.success).toBe(false);
+      expect(dryRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const prepRes = await prepareImportPrestasiCategoriesAction({
+        categoriesToCreate: [
+          { rawName: 'Robotik', nama: 'Robotik', color_token: 'blue' },
+        ],
+      });
+      expect(prepRes.success).toBe(false);
+      expect(prepRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+      const commitRes = await commitImportPrestasiBatchAction({
+        duplicateStrategy: 'skip',
+        importSessionId: 'sess-pres-sec',
+        chunkIndex: 1,
+        totalChunks: 1,
+        rows: [
+          {
+            rowNumber: 2,
+            raw: {
+              tahun: 2026,
+              nama_prestasi: 'Juara 1 Olimpiade Matematika',
+              tingkat: 'Kabupaten',
+              nama_siswa: 'Ahmad Fauzan',
+            },
+          },
+        ],
+      });
+      expect(commitRes.success).toBe(false);
+      expect(commitRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+
+    const unauthDryRes = await dryRunImportPrestasiAction({
+      rows: [
+        {
+          rowNumber: 2,
+          raw: {
+            tahun: 2026,
+            nama_prestasi: 'Juara 1 Olimpiade Matematika',
+            tingkat: 'Kabupaten',
+            nama_siswa: 'Ahmad Fauzan',
+          },
+        },
+      ],
+    });
+    expect(unauthDryRes.success).toBe(false);
+    expect(unauthDryRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const unauthPrepRes = await prepareImportPrestasiCategoriesAction({
+      categoriesToCreate: [
+        { rawName: 'Robotik', nama: 'Robotik', color_token: 'blue' },
+      ],
+    });
+    expect(unauthPrepRes.success).toBe(false);
+    expect(unauthPrepRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+
+    const unauthCommitRes = await commitImportPrestasiBatchAction({
+      duplicateStrategy: 'skip',
+      importSessionId: 'sess-pres-unauth',
+      chunkIndex: 1,
+      totalChunks: 1,
+      rows: [
+        {
+          rowNumber: 2,
+          raw: {
+            tahun: 2026,
+            nama_prestasi: 'Juara 1 Olimpiade Matematika',
+            tingkat: 'Kabupaten',
+            nama_siswa: 'Ahmad Fauzan',
+          },
+        },
+      ],
+    });
+    expect(unauthCommitRes.success).toBe(false);
+    expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
+  });
 });
