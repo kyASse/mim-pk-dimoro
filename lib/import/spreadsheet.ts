@@ -253,35 +253,41 @@ function toWriteExcelCell(cell: SpreadsheetCellInput): Cell {
     return null;
   }
 
+  const styleProps = cell.fontWeight ? { fontWeight: cell.fontWeight } : {};
+
+  if (cell.type === String) {
+    return { value: String(cell.value), type: String, ...styleProps };
+  }
+
+  if (cell.type === Number) {
+    const numericValue =
+      typeof cell.value === 'number' ? cell.value : Number(cell.value);
+    if (!Number.isNaN(numericValue)) {
+      return { value: numericValue, type: Number, ...styleProps };
+    }
+  }
+
+  if (cell.type === Boolean && typeof cell.value === 'boolean') {
+    return { value: cell.value, type: Boolean, ...styleProps };
+  }
+
+  if (cell.type === Date && cell.value instanceof Date) {
+    return { value: cell.value, type: Date, ...styleProps };
+  }
+
   if (cell.value instanceof Date) {
-    return {
-      value: cell.value,
-      type: Date,
-      ...(cell.fontWeight ? { fontWeight: cell.fontWeight } : {}),
-    };
+    return { value: cell.value, type: Date, ...styleProps };
   }
 
   if (typeof cell.value === 'number') {
-    return {
-      value: cell.value,
-      type: Number,
-      ...(cell.fontWeight ? { fontWeight: cell.fontWeight } : {}),
-    };
+    return { value: cell.value, type: Number, ...styleProps };
   }
 
   if (typeof cell.value === 'boolean') {
-    return {
-      value: cell.value,
-      type: Boolean,
-      ...(cell.fontWeight ? { fontWeight: cell.fontWeight } : {}),
-    };
+    return { value: cell.value, type: Boolean, ...styleProps };
   }
 
-  return {
-    value: cell.value,
-    type: String,
-    ...(cell.fontWeight ? { fontWeight: cell.fontWeight } : {}),
-  };
+  return { value: cell.value, type: String, ...styleProps };
 }
 
 /**

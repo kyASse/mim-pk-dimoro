@@ -278,6 +278,31 @@ describe('lib/import/spreadsheet', () => {
       ]);
       expect(mockToFile).toHaveBeenCalledWith('hasil-export.xlsx');
     });
+    it('honors explicit cell.type overrides when value is non-null', async () => {
+      await writeSpreadsheetFile(
+        [
+          {
+            name: 'Template',
+            columns: [{ width: 20 }, { width: 10 }],
+            rows: [
+              [
+                { value: 12345, type: String },
+                { value: '42', type: Number },
+              ],
+            ],
+          },
+        ],
+        'template.xlsx'
+      );
+
+      const [sheetsArg] = mockWriteXlsxFile.mock.calls[0];
+      expect(sheetsArg[0].data).toEqual([
+        [
+          { value: '12345', type: String },
+          { value: 42, type: Number },
+        ],
+      ]);
+    });
   });
 
   describe('exportFailedRowsCsv', () => {

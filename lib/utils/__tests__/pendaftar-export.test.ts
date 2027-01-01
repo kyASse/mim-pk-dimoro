@@ -109,6 +109,24 @@ describe('pendaftar-export utility', () => {
     expect(rows[0][18]).toBe('Speech Delay, ADHD');
   });
 
+  it('returns literal dash fallback for empty, null, or undefined optional fields', () => {
+    const mockPendaftar = [
+      {
+        id: 'p-empty',
+        nama_lengkap: 'Siti',
+        nama_panggilan: '',
+        tempat_lahir: null,
+        alamat_lengkap: undefined,
+        wali_nama: '   ',
+      },
+    ];
+    const rows = prepareEmisDapodikRows(mockPendaftar, new Map());
+    expect(rows[0][4]).toBe('-'); // nama_panggilan ''
+    expect(rows[0][6]).toBe('-'); // tempat_lahir null
+    expect(rows[0][19]).toBe('-'); // alamat_lengkap undefined
+    expect(rows[0][32]).toBe('-'); // wali_nama '   '
+  });
+
   it('sanitizes formula injection payloads in free-text cells', () => {
     const mockPendaftar = [
       {

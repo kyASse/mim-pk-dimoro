@@ -53,9 +53,13 @@ export const EMIS_DAPODIK_HEADERS = [
 
 function safeText(value: unknown, fallback = '-'): string {
   if (value === null || value === undefined || value === '') {
-    return sanitizeSpreadsheetFormulaForExport(fallback);
+    return fallback;
   }
-  return sanitizeSpreadsheetFormulaForExport(String(value));
+  const str = String(value);
+  if (!str.replace(/^ +/, '')) {
+    return fallback;
+  }
+  return sanitizeSpreadsheetFormulaForExport(str);
 }
 
 function safeNumberOrDash(value: unknown): string | number {
