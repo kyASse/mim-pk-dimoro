@@ -227,67 +227,93 @@ export async function prepareImportCategoriesForModul(
     });
   }
 
-  // Pass 4: Execute inserts only after every item passed validation and conflict checks.
-  for (const item of toInsert) {
+  // Pass 4: Execute a single atomic multi-row insert after all validation and conflict checks pass.
+  if (toInsert.length > 0) {
+    const payloads = toInsert.map((item) => ({
+      modul,
+      nama: item.group.nama,
+      slug: item.group.slug,
+      color_token: item.group.color_token,
+      warna: item.warna,
+      urutan: item.urutan,
+      is_active: true,
+    }));
+
     const { data: insertedData, error: insertError } = await admin
       .from('master_kategori')
-      .insert({
-        modul,
-        nama: item.group.nama,
-        slug: item.group.slug,
-        color_token: item.group.color_token,
-        warna: item.warna,
-        urutan: item.urutan,
-        is_active: true,
-      })
-      .select(SELECT_COLUMNS)
-      .single();
+      .insert(payloads)
+      .select(SELECT_COLUMNS);
 
     if (insertError || !insertedData) {
       const dbErr = (insertError ?? {}) as DbErrorLike;
       if (dbErr.code === '23505') {
+        const namesLabel =
+          toInsert.length === 1
+            ? `"${toInsert[0].group.nama}"`
+            : `(${toInsert.map((item) => `"${item.group.nama}"`).join(', ')})`;
         return {
           success: false,
-          message: `Kategori "${item.group.nama}" sudah ada pada modul ini. Muat ulang pratinjau lalu petakan ke kategori yang tersedia.`,
+          message: `Kategori ${namesLabel} sudah ada pada modul ini. Muat ulang pratinjau lalu petakan ke kategori yang tersedia.`,
         };
       }
       return {
         success: false,
-        message: dbErr.message || `Gagal menambahkan kategori "${item.group.nama}".`,
+        message: dbErr.message || 'Gagal menambahkan kategori baru.',
       };
     }
 
-    const created = insertedData as RawMasterKategoriRow;
-    const createdToken = resolveColorToken(created.color_token);
-    const createdNama = created.nama.trim();
-    const createdWarna =
-      created.warna?.trim() || KATEGORI_COLOR_TOKENS[createdToken].dotColor;
+    const insertedRows = insertedData as RawMasterKategoriRow[];
+    const groupByInsertedNormName = new Map<string, DeduplicatedCategoryGroup>();
+    const groupByInsertedSlug = new Map<string, DeduplicatedCategoryGroup>();
+    const fallbackUrutanBySlug = new Map<string, number>();
 
-    await recordAuditLog(admin, {
-      userId,
-      tableName: 'master_kategori',
-      action: 'INSERT',
-      recordId: created.id,
-      oldData: null,
-      newData: {
-        id: created.id,
-        modul,
-        nama: createdNama,
-        slug: created.slug?.trim() || item.group.slug,
-        color_token: createdToken,
-        warna: createdWarna,
-        urutan: typeof created.urutan === 'number' ? created.urutan : item.urutan,
-        is_active: isKategoriActive(created),
-      },
-    });
+    for (const item of toInsert) {
+      groupByInsertedNormName.set(item.group.normalizedNama, item.group);
+      groupByInsertedSlug.set(item.group.slug, item.group);
+      fallbackUrutanBySlug.set(item.group.slug, item.urutan);
+    }
 
-    assignResolvedKeys(resolvedMap, item.group, {
-      nama: createdNama,
-      warna: createdWarna,
-    });
-  }
+    for (const created of insertedRows) {
+      const createdToken = resolveColorToken(created.color_token);
+      const createdNama = created.nama.trim();
+      const createdNormName = normalizeCategoryMatchKey(createdNama);
+      const createdSlug = created.slug?.trim() || slugifyKategori(createdNama);
+      const createdWarna =
+        created.warna?.trim() || KATEGORI_COLOR_TOKENS[createdToken].dotColor;
 
-  if (toInsert.length > 0) {
+      await recordAuditLog(admin, {
+        userId,
+        tableName: 'master_kategori',
+        action: 'INSERT',
+        recordId: created.id,
+        oldData: null,
+        newData: {
+          id: created.id,
+          modul,
+          nama: createdNama,
+          slug: createdSlug,
+          color_token: createdToken,
+          warna: createdWarna,
+          urutan:
+            typeof created.urutan === 'number'
+              ? created.urutan
+              : (fallbackUrutanBySlug.get(createdSlug) ?? 0),
+          is_active: isKategoriActive(created),
+        },
+      });
+
+      const matchedGroup =
+        groupByInsertedNormName.get(createdNormName) ??
+        groupByInsertedSlug.get(createdSlug);
+
+      if (matchedGroup) {
+        assignResolvedKeys(resolvedMap, matchedGroup, {
+          nama: createdNama,
+          warna: createdWarna,
+        });
+      }
+    }
+
     for (const path of MODUL_TABLE_MAP[modul].revalidatePaths) {
       revalidatePath(path);
     }

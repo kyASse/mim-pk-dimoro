@@ -30,33 +30,36 @@ function createMockAdmin(options?: {
   existingRows?: MockKategoriRow[];
   insertError?: { code?: string; message: string } | null;
   selectError?: { code?: string; message: string } | null;
+  reverseInsertReturnOrder?: boolean;
 }) {
   const rows: MockKategoriRow[] = [...(options?.existingRows ?? [])];
-  const insertCalls: Array<Record<string, unknown>> = [];
+  const insertCalls: Array<Array<Record<string, unknown>>> = [];
   let seq = 1;
 
-  const insertFn = vi.fn((payload: Record<string, unknown>) => {
-    insertCalls.push(payload);
+  const insertFn = vi.fn((payload: Record<string, unknown> | Array<Record<string, unknown>>) => {
+    const batch = Array.isArray(payload) ? payload : [payload];
+    insertCalls.push(batch);
     return {
-      select: () => ({
-        single: async () => {
-          if (options?.insertError) {
-            return { data: null, error: options.insertError };
-          }
-          const created: MockKategoriRow = {
-            id: `created-${seq++}`,
-            modul: String(payload.modul),
-            nama: String(payload.nama),
-            slug: String(payload.slug),
-            warna: String(payload.warna),
-            color_token: String(payload.color_token),
-            urutan: Number(payload.urutan),
-            is_active: Boolean(payload.is_active),
-          };
-          rows.push(created);
-          return { data: created, error: null };
-        },
-      }),
+      select: async () => {
+        if (options?.insertError) {
+          return { data: null, error: options.insertError };
+        }
+        const createdBatch: MockKategoriRow[] = batch.map((item) => ({
+          id: `created-${seq++}`,
+          modul: String(item.modul),
+          nama: String(item.nama),
+          slug: String(item.slug),
+          warna: String(item.warna),
+          color_token: String(item.color_token),
+          urutan: Number(item.urutan),
+          is_active: Boolean(item.is_active),
+        }));
+        rows.push(...createdBatch);
+        const returned = options?.reverseInsertReturnOrder
+          ? [...createdBatch].reverse()
+          : createdBatch;
+        return { data: returned, error: null };
+      },
     };
   });
 
@@ -181,7 +184,8 @@ describe('prepareImportCategoriesForModul', () => {
 
     expect(res.success).toBe(true);
     expect(insertFn).toHaveBeenCalledTimes(1);
-    expect(insertCalls[0]).toMatchObject({
+    expect(insertCalls[0]).toHaveLength(1);
+    expect(insertCalls[0][0]).toMatchObject({
       modul: 'kalender',
       nama: 'Ujian Tengah',
       slug: 'ujian-tengah',
@@ -220,8 +224,8 @@ describe('prepareImportCategoriesForModul', () => {
     }
   });
 
-  it('continues urutan from max(urutan) + 1 across multiple new inserts and defaults color_token to slate', async () => {
-    const { admin, insertCalls } = createMockAdmin({
+  it('inserts multiple new categories in a single atomic batch, continues urutan from max(urutan) + 1, and maps rows regardless of return order', async () => {
+    const { admin, insertFn, insertCalls } = createMockAdmin({
       existingRows: [
         {
           id: 'cat-1',
@@ -244,16 +248,18 @@ describe('prepareImportCategoriesForModul', () => {
           is_active: true,
         },
       ],
+      reverseInsertReturnOrder: true,
     });
 
     const res = await prepareImportCategoriesForModul(admin, 'user-2', 'prestasi', [
-      { rawName: 'Robotika', nama: 'Robotika' },
-      { rawName: 'Literasi', nama: 'Literasi', color_token: 'emerald' },
+      { rawName: 'Robotika Raw', nama: 'Robotika' },
+      { rawName: 'Literasi Raw', nama: 'Literasi', color_token: 'emerald' },
     ]);
 
     expect(res.success).toBe(true);
-    expect(insertCalls).toHaveLength(2);
-    expect(insertCalls[0]).toMatchObject({
+    expect(insertFn).toHaveBeenCalledTimes(1);
+    expect(insertCalls[0]).toHaveLength(2);
+    expect(insertCalls[0][0]).toMatchObject({
       modul: 'prestasi',
       nama: 'Robotika',
       color_token: 'slate',
@@ -261,7 +267,7 @@ describe('prepareImportCategoriesForModul', () => {
       urutan: 13,
       is_active: true,
     });
-    expect(insertCalls[1]).toMatchObject({
+    expect(insertCalls[0][1]).toMatchObject({
       modul: 'prestasi',
       nama: 'Literasi',
       color_token: 'emerald',
@@ -270,6 +276,19 @@ describe('prepareImportCategoriesForModul', () => {
       is_active: true,
     });
 
+    expect(res.resolvedMap?.['Robotika Raw']).toEqual({
+      nama: 'Robotika',
+      warna: KATEGORI_COLOR_TOKENS.slate.dotColor,
+    });
+    expect(res.resolvedMap?.['Literasi Raw']).toEqual({
+      nama: 'Literasi',
+      warna: KATEGORI_COLOR_TOKENS.emerald.dotColor,
+    });
+
+    expect(mockRecordAuditLog).toHaveBeenCalledTimes(2);
+    expect(mockRevalidatePath).toHaveBeenCalledTimes(
+      MODUL_TABLE_MAP.prestasi.revalidatePaths.length,
+    );
     for (const path of MODUL_TABLE_MAP.prestasi.revalidatePaths) {
       expect(mockRevalidatePath).toHaveBeenCalledWith(path);
     }
@@ -300,5 +319,43 @@ describe('prepareImportCategoriesForModul', () => {
     expect(res.message).toContain('Workshop Baru');
     expect(res.message?.toLowerCase()).toContain('sudah ada');
     expect(mockRecordAuditLog).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('fails atomically on multi-row batch insert error with 0 audit logs and 0 revalidations', async () => {
+    const { admin, insertFn, rows } = createMockAdmin({
+      insertError: { code: '23505', message: 'duplicate key value violates unique constraint' },
+    });
+
+    const res = await prepareImportCategoriesForModul(admin, 'user-1', 'kalender', [
+      { rawName: 'Workshop A', nama: 'Workshop A', color_token: 'blue' },
+      { rawName: 'Workshop B', nama: 'Workshop B', color_token: 'emerald' },
+    ]);
+
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('Workshop A');
+    expect(res.message).toContain('Workshop B');
+    expect(res.message?.toLowerCase()).toContain('sudah ada');
+    expect(insertFn).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveLength(0);
+    expect(mockRecordAuditLog).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('handles generic transient DB error on multi-row batch insert with 0 audit logs and 0 revalidations', async () => {
+    const { admin, insertFn } = createMockAdmin({
+      insertError: { message: 'connection reset by peer' },
+    });
+
+    const res = await prepareImportCategoriesForModul(admin, 'user-1', 'kalender', [
+      { rawName: 'Workshop A', nama: 'Workshop A', color_token: 'blue' },
+      { rawName: 'Workshop B', nama: 'Workshop B', color_token: 'emerald' },
+    ]);
+
+    expect(res.success).toBe(false);
+    expect(res.message).toBe('connection reset by peer');
+    expect(insertFn).toHaveBeenCalledTimes(1);
+    expect(mockRecordAuditLog).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 });
