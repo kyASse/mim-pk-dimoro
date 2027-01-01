@@ -426,4 +426,74 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
     expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
   });
+
+  it('pendaftar bulk import actions should reject unauthorized/non-manager roles and require PENDAFTAR_IMPORT_ALLOWED_ROLES', async () => {
+    const { PENDAFTAR_IMPORT_ALLOWED_ROLES } = await import('@/lib/import/adapters/pendaftar-offline');
+    const {
+      dryRunImportPendaftarAction,
+      commitImportPendaftarBatchAction,
+    } = await import('@/app/admin/pendaftar/import-actions');
+
+    expect(PENDAFTAR_IMPORT_ALLOWED_ROLES).toEqual(['super_admin', 'admin', 'admin_tu']);
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+    for (const disallowedRole of disallowedRoles) {
+      expect(PENDAFTAR_IMPORT_ALLOWED_ROLES).not.toContain(disallowedRole);
+    }
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const dryRes = await dryRunImportPendaftarAction({
+        rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Aisyah' } }],
+      });
+      expect(dryRes.success).toBe(false);
+      expect(dryRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(PENDAFTAR_IMPORT_ALLOWED_ROLES);
+
+      const commitRes = await commitImportPendaftarBatchAction({
+        duplicateStrategy: 'skip',
+        importSessionId: 'sess-ppdb-sec',
+        chunkIndex: 1,
+        totalChunks: 1,
+        rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Aisyah' } }],
+      });
+      expect(commitRes.success).toBe(false);
+      expect(commitRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(PENDAFTAR_IMPORT_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+
+    const unauthDryRes = await dryRunImportPendaftarAction({
+      rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Aisyah' } }],
+    });
+    expect(unauthDryRes.success).toBe(false);
+    expect(unauthDryRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(PENDAFTAR_IMPORT_ALLOWED_ROLES);
+
+    const unauthCommitRes = await commitImportPendaftarBatchAction({
+      duplicateStrategy: 'skip',
+      importSessionId: 'sess-ppdb-unauth',
+      chunkIndex: 1,
+      totalChunks: 1,
+      rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Aisyah' } }],
+    });
+    expect(unauthCommitRes.success).toBe(false);
+    expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(PENDAFTAR_IMPORT_ALLOWED_ROLES);
+  });
 });
