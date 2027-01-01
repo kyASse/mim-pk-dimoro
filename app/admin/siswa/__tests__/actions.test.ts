@@ -727,7 +727,30 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
   });
 
   describe('updateSiswaAction', () => {
-    it('requires SISWA_IMPORT_ALLOWED_ROLES, syncs kelompok from active rombel, records audit log, and revalidates routes', async () => {
+    const EXISTING_SISWA_ROW = {
+      id: 'siswa-1',
+      nama_lengkap: 'Fatimah Zahra',
+      tanggal_lahir: '2019-08-20',
+      kelompok: 'Kelas 1A',
+      rombel_id: 'rombel-1a',
+      nisn: '0123456789',
+      nik: '3315012008190001',
+      nis_lokal: '2026/001',
+      jenis_kelamin: 'P',
+      tempat_lahir: 'Grobogan',
+      nama_ayah: 'Bambang',
+      nama_ibu: 'Aminah',
+      nomor_telepon_ortu: '081234567890',
+      alamat: 'Dimoro',
+      status_siswa: 'aktif',
+      tahun_masuk: 2026,
+    };
+
+    it('requires SISWA_IMPORT_ALLOWED_ROLES, syncs kelompok from active rombel, records audit log with oldData, and revalidates routes', async () => {
+      const mockFetchMaybeSingle = vi.fn().mockResolvedValue({
+        data: EXISTING_SISWA_ROW,
+        error: null,
+      });
       const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { id: 'siswa-1' }, error: null });
       const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
       const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
@@ -747,7 +770,14 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
           };
         }
         if (table === 'siswa') {
-          return { update: mockUpdate };
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: mockFetchMaybeSingle,
+              }),
+            }),
+            update: mockUpdate,
+          };
         }
         return {};
       });
@@ -797,6 +827,77 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
           tableName: 'siswa',
           action: 'UPDATE',
           recordId: 'siswa-1',
+          oldData: EXISTING_SISWA_ROW,
+        }),
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin');
+    });
+
+    it('allows editing status_siswa/nisn while keeping an unchanged archived rombel_id without rejecting', async () => {
+      const archivedExisting = {
+        ...EXISTING_SISWA_ROW,
+        rombel_id: 'rombel-arsip',
+        kelompok: 'Kelas 6 Arsip 2024/2025',
+      };
+      const mockRombelLookup = vi.fn();
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { id: 'siswa-1' }, error: null });
+      const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
+      const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'rombel') {
+          mockRombelLookup();
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'rombel-arsip', nama: 'Kelas 6 Arsip 2024/2025', is_active: false },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'siswa') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: archivedExisting, error: null }),
+              }),
+            }),
+            update: mockUpdate,
+          };
+        }
+        return {};
+      });
+
+      const fd = new FormData();
+      fd.append('nama_lengkap', 'Fatimah Zahra');
+      fd.append('rombel_id', 'rombel-arsip');
+      fd.append('nisn', '9876543210');
+      fd.append('status_siswa', 'lulus');
+
+      const res = await updateSiswaAction('siswa-1', fd);
+      expect(res.success).toBe(true);
+      expect(mockRombelLookup).not.toHaveBeenCalled();
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rombel_id: 'rombel-arsip',
+          kelompok: 'Kelas 6 Arsip 2024/2025',
+          nisn: '9876543210',
+          status_siswa: 'lulus',
+        }),
+      );
+      expect(recordAuditLog).toHaveBeenCalledWith(
+        mockSupabase,
+        expect.objectContaining({
+          userId: 'admin-1',
+          tableName: 'siswa',
+          action: 'UPDATE',
+          recordId: 'siswa-1',
+          oldData: archivedExisting,
         }),
       );
       expect(revalidatePath).toHaveBeenCalledWith('/admin/siswa');
@@ -809,7 +910,14 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
       const mockSelect = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
       const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
       const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
-      mockSupabase.from.mockReturnValue({ update: mockUpdate });
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: EXISTING_SISWA_ROW, error: null }),
+          }),
+        }),
+        update: mockUpdate,
+      });
 
       const fd = new FormData();
       fd.append('nama_lengkap', 'Fatimah');
@@ -828,7 +936,7 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
       expect(revalidatePath).toHaveBeenCalledWith('/admin');
     });
 
-    it('rejects archived rombel, empty siswaId, not-found row, and maps 23505', async () => {
+    it('rejects changing to archived rombel, empty siswaId, not-found row, fetch error, and maps 23505', async () => {
       const fd = new FormData();
       fd.append('nama_lengkap', 'Fatimah');
 
@@ -836,8 +944,33 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
       expect(emptyRes).toEqual({ success: false, message: 'ID siswa tidak valid.' });
       expect(mockSupabase.from).not.toHaveBeenCalled();
 
-      // Archived rombel
+      // Fetch error
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: null,
+              error: { message: 'db read failure' },
+            }),
+          }),
+        }),
+      });
+      const fetchErrRes = await updateSiswaAction('siswa-1', fd);
+      expect(fetchErrRes).toEqual({ success: false, message: 'db read failure' });
+      expect(recordAuditLog).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
+
+      // Changing to archived rombel
       mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'siswa') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: EXISTING_SISWA_ROW, error: null }),
+              }),
+            }),
+          };
+        }
         if (table === 'rombel') {
           return {
             select: vi.fn().mockReturnValue({
@@ -863,11 +996,10 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
       });
 
       // Not found
-      const mockNotFound = vi.fn().mockResolvedValue({ data: null, error: null });
       mockSupabase.from.mockReturnValue({
-        update: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            select: vi.fn().mockReturnValue({ maybeSingle: mockNotFound }),
+            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
           }),
         }),
       });
@@ -885,6 +1017,11 @@ describe('Admin Siswa & Master Rombel Server Actions', () => {
         error: { code: '23505', message: 'duplicate key value' },
       });
       mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: EXISTING_SISWA_ROW, error: null }),
+          }),
+        }),
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             select: vi.fn().mockReturnValue({ maybeSingle: mockDup }),

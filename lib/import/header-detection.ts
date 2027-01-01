@@ -23,6 +23,33 @@ export function normalizeHeaderToken(value: string): string {
     .trim();
 }
 
+const GENERIC_HEADER_TOKENS = new Set([
+  'nama',
+  'nomor',
+  'tanggal',
+  'tgl',
+  'tahun',
+  'thn',
+  'status',
+  'tempat',
+  'alamat',
+  'masuk',
+  'lahir',
+  'siswa',
+  'peserta',
+  'orang',
+  'tua',
+  'ortu',
+  'kelas',
+  'kode',
+  'data',
+  'keterangan',
+]);
+
+function hasNonGenericToken(tokens: string[]): boolean {
+  return tokens.some((token) => !GENERIC_HEADER_TOKENS.has(token));
+}
+
 function scoreTokenMatch(normalizedHeader: string, normalizedTarget: string): number {
   if (!normalizedHeader || !normalizedTarget) {
     return 0;
@@ -43,13 +70,13 @@ function scoreTokenMatch(normalizedHeader: string, normalizedTarget: string): nu
 
   if (headerTokens.length > 0 && targetTokens.length > 0) {
     const headerSet = new Set(headerTokens);
-    const sharedCount = targetTokens.filter((token) => headerSet.has(token)).length;
+    const sharedTokens = targetTokens.filter((token) => headerSet.has(token));
 
-    if (sharedCount > 0) {
+    if (sharedTokens.length > 0 && hasNonGenericToken(sharedTokens)) {
       const unionSize = new Set([...headerTokens, ...targetTokens]).size;
-      const allTargetMatched = sharedCount === targetTokens.length;
+      const allTargetMatched = sharedTokens.length === targetTokens.length;
       const base = allTargetMatched ? 200 : 100;
-      return base + (sharedCount / unionSize) * 100;
+      return base + (sharedTokens.length / unionSize) * 100;
     }
   }
 
@@ -59,6 +86,15 @@ function scoreTokenMatch(normalizedHeader: string, normalizedTarget: string): nu
     (normalizedHeader.includes(normalizedTarget) ||
       normalizedTarget.includes(normalizedHeader))
   ) {
+    const shorter =
+      normalizedHeader.length <= normalizedTarget.length
+        ? normalizedHeader
+        : normalizedTarget;
+    const shorterTokens = shorter.split(' ').filter((t) => t.length >= 3);
+    if (!hasNonGenericToken(shorterTokens)) {
+      return 0;
+    }
+
     const ratio =
       Math.min(normalizedHeader.length, normalizedTarget.length) /
       Math.max(normalizedHeader.length, normalizedTarget.length);

@@ -640,13 +640,39 @@ export async function updateSiswaAction(
     }
 
     const supabase = await createClient();
+    const { data: existing, error: fetchError } = await supabase
+      .from('siswa')
+      .select(
+        'id, nama_lengkap, tanggal_lahir, kelompok, rombel_id, nisn, nik, nis_lokal, jenis_kelamin, tempat_lahir, nama_ayah, nama_ibu, nomor_telepon_ortu, alamat, status_siswa, tahun_masuk'
+      )
+      .eq('id', cleanSiswaId)
+      .maybeSingle();
+
+    if (fetchError) {
+      return {
+        success: false,
+        message: mapSiswaDbError(fetchError, 'Gagal memuat data siswa'),
+      };
+    }
+
+    if (!existing) {
+      return {
+        success: false,
+        message: 'Data siswa tidak ditemukan.',
+      };
+    }
+
     let kelompokName: string | null = null;
-    if (parsed.data.rombel_id) {
+    if (parsed.data.rombel_id === existing.rombel_id) {
+      kelompokName = (existing.kelompok as string | null | undefined) ?? null;
+    } else if (parsed.data.rombel_id !== null) {
       const resolved = await resolveActiveRombelForAssignment(supabase, parsed.data.rombel_id);
       if (!resolved.ok) {
         return { success: false, message: resolved.message };
       }
       kelompokName = resolved.rombel.nama;
+    } else {
+      kelompokName = null;
     }
 
     const updatePayload = {
@@ -694,6 +720,7 @@ export async function updateSiswaAction(
         tableName: 'siswa',
         action: 'UPDATE',
         recordId: cleanSiswaId,
+        oldData: { ...(existing as Record<string, unknown>) },
         newData: updatePayload,
       });
     } catch {

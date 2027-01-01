@@ -5,6 +5,7 @@ import {
   detectHeaderRow,
   normalizeHeaderToken,
 } from '../header-detection';
+import { SISWA_EMIS_IMPORT_CONFIG } from '../adapters/siswa-emis';
 
 const TEST_FIELDS: ImportFieldDefinition[] = [
   {
@@ -151,6 +152,22 @@ describe('lib/import/header-detection', () => {
       expect(mapping.jenis_kelamin).toBe(0);
       expect(mapping.nama_lengkap).toBe(1);
       expect(mapping.nis_lokal).toBeNull();
+    });
+
+    it('does not auto-map generic Indonesian head-word headers via Stage 3 token/substring fallback', () => {
+      const headers = [
+        'Nomor KK',
+        'Nomor Peserta',
+        'Nama Wali',
+        'Nomor Akta Lahir',
+        'Tahun Lahir',
+        'Nama Sekolah Asal',
+      ];
+
+      const mapping = autoMapHeaders(headers, SISWA_EMIS_IMPORT_CONFIG.fields);
+      for (const field of SISWA_EMIS_IMPORT_CONFIG.fields) {
+        expect(mapping[field.key], `field ${field.key} should not match`).toBeNull();
+      }
     });
   });
 });
