@@ -633,6 +633,15 @@ export async function commitImportPendaftarBatchAction(input: {
       const { matches } = findPendaftarDbMatches(row.data, dbLookup);
 
       if (matches.length > 1) {
+        if (requestsAkunDibuat) {
+          failedRows.push({
+            rowNumber: row.rowNumber,
+            identifier,
+            reason: AKUN_DIBUAT_REJECTED_ERROR,
+            rawSnapshot: row.rawSnapshot,
+          });
+          continue;
+        }
         skipped += 1;
         continue;
       }

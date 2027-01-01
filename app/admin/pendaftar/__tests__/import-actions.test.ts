@@ -636,4 +636,66 @@ describe('app/admin/pendaftar/import-actions', () => {
     });
     expect(db.rows[0].nama_lengkap).toBe('Existing');
   });
+
+  it('rejects multi-match DB rows requesting Akun Dibuat identically in dry-run and commit (failedRows, not skipped)', async () => {
+    const db = createMockAdminClient([
+      {
+        id: 'p-mm-1',
+        nomor_induk: '3312010101190077',
+        nama_lengkap: 'Multi Akun Satu',
+        tanggal_lahir: '2019-07-07',
+        status_pendaftaran: 'Akun Dibuat',
+      },
+      {
+        id: 'p-mm-2',
+        nomor_induk: '3312010101190077',
+        nama_lengkap: 'Multi Akun Dua',
+        tanggal_lahir: '2019-07-07',
+        status_pendaftaran: 'Menunggu Konfirmasi',
+      },
+    ]);
+    mockCreateAdminClient.mockResolvedValue(db.client);
+
+    const {
+      dryRunImportPendaftarAction,
+      commitImportPendaftarBatchAction,
+    } = await import('@/app/admin/pendaftar/import-actions');
+
+    const payloadRows = [
+      {
+        rowNumber: 2,
+        raw: {
+          nomor_induk: '3312010101190077',
+          nama_lengkap: 'Multi Akun Satu',
+          status_pendaftaran: 'Akun Dibuat',
+        },
+      },
+    ];
+    const expectedReason =
+      "Status 'Akun Dibuat' tidak dapat dibuat atau diubah melalui import spreadsheet. Gunakan proses pembuatan akun portal resmi.";
+
+    const dryRes = await dryRunImportPendaftarAction({ rows: payloadRows });
+    expect(dryRes.success).toBe(true);
+    expect(dryRes.result?.rows[0].status).toBe('error');
+    expect(dryRes.result?.rows[0].existingId).toBeUndefined();
+    expect(dryRes.result?.rows[0].errors).toContain(expectedReason);
+
+    for (const duplicateStrategy of ['update', 'skip'] as const) {
+      const commitRes = await commitImportPendaftarBatchAction({
+        duplicateStrategy,
+        importSessionId: `sess-mm-akun-${duplicateStrategy}`,
+        chunkIndex: 1,
+        totalChunks: 1,
+        rows: payloadRows,
+      });
+
+      expect(commitRes.success).toBe(true);
+      expect(commitRes.result?.inserted).toBe(0);
+      expect(commitRes.result?.updated).toBe(0);
+      expect(commitRes.result?.skipped).toBe(0);
+      expect(commitRes.result?.failedRows).toHaveLength(1);
+      expect(commitRes.result?.failedRows[0].rowNumber).toBe(2);
+      expect(commitRes.result?.failedRows[0].reason).toBe(expectedReason);
+    }
+  });
 });
