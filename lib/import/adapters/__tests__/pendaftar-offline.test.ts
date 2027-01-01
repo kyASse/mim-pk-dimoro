@@ -109,8 +109,10 @@ describe('lib/import/adapters/pendaftar-offline', () => {
       usedCols.add(expectedColIdx);
     }
 
-    // Excluded headers must not steal mapped importable slots
+    // Excluded headers must not steal mapped importable slots or trigger Stage 3 false positives
     expect(usedCols.size).toBe(41);
+    expect(mapped.jalur_pendaftaran).toBeNull();
+    expect(mapped.deskripsi_kebutuhan_khusus).toBeNull();
   });
 
   it('builds canonical dedup keys for NIK and normalized name+DOB', () => {

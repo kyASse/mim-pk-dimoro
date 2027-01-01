@@ -44,6 +44,7 @@ const GENERIC_HEADER_TOKENS = new Set([
   'kode',
   'data',
   'keterangan',
+  'pendaftaran',
 ]);
 
 function hasNonGenericToken(tokens: string[]): boolean {

@@ -6,6 +6,7 @@ import {
   normalizeHeaderToken,
 } from '../header-detection';
 import { SISWA_EMIS_IMPORT_CONFIG } from '../adapters/siswa-emis';
+import { PENDAFTAR_OFFLINE_IMPORT_CONFIG } from '../adapters/pendaftar-offline';
 
 const TEST_FIELDS: ImportFieldDefinition[] = [
   {
@@ -168,6 +169,16 @@ describe('lib/import/header-detection', () => {
       for (const field of SISWA_EMIS_IMPORT_CONFIG.fields) {
         expect(mapping[field.key], `field ${field.key} should not match`).toBeNull();
       }
+    });
+
+    it('does not Stage-3 map "Tanggal Pendaftaran" to jalur_pendaftaran or status_pendaftaran', () => {
+      const mapping = autoMapHeaders(
+        ['Tanggal Pendaftaran'],
+        PENDAFTAR_OFFLINE_IMPORT_CONFIG.fields
+      );
+
+      expect(mapping.jalur_pendaftaran).toBeNull();
+      expect(mapping.status_pendaftaran).toBeNull();
     });
   });
 });
