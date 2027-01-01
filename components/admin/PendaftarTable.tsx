@@ -46,7 +46,10 @@ import PendaftarWhatsAppModal, {
   WhatsAppRecipient,
 } from "./PendaftarWhatsAppModal";
 import { filterPendaftarList } from "@/lib/utils/pendaftar-filter";
-import { exportToExcelEmisDapodik } from "@/lib/utils/pendaftar-export";
+import {
+  exportToCsvPendaftar,
+  exportToExcelEmisDapodik,
+} from "@/lib/utils/pendaftar-export";
 import type { BiayaSummary, RekeningPpdbContent } from "@/lib/utils/rekening-ppdb";
 
 export type PendaftarItem = {
@@ -266,49 +269,10 @@ export default function PendaftarTable({
   // Export to CSV
   const handleExportCSV = () => {
     if (filteredPendaftar.length === 0) return;
-
-    const headers = [
-      "No",
-      "ID Registrasi",
-      "NIK",
-      "Nama Siswa",
-      "Jenis Kelamin",
-      "Nama Ayah",
-      "Nama Ibu",
-      "No Telepon",
-      "Tanggal Daftar",
-      "Status",
-    ];
-    const rows = filteredPendaftar.map((item, index) => [
-      index + 1,
-      regIdMap.get(item.id) || "",
-      `"${(item.nomor_induk || "").replace(/"/g, '""')}"`,
-      `"${(item.nama_lengkap || "").replace(/"/g, '""')}"`,
-      item.jenis_kelamin === "L"
-        ? "Laki-laki"
-        : item.jenis_kelamin === "P"
-        ? "Perempuan"
-        : item.jenis_kelamin || "",
-      `"${(item.nama_ayah_kandung || "").replace(/"/g, '""')}"`,
-      `"${(item.nama_ibu_kandung || "").replace(/"/g, '""')}"`,
-      `"${item.nomor_telepon || ""}"`,
-      new Date(item.created_at).toLocaleDateString("id-ID"),
-      item.status_pendaftaran || "Menunggu Persetujuan",
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `pendaftar_mim_pk_dimoro_${new Date().toISOString().split("T")[0]}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const ok = exportToCsvPendaftar(filteredPendaftar, regIdMap);
+    if (ok) {
+      toast.success("Data PPDB berhasil diunduh (.csv)");
+    }
   };
 
   // Open WhatsApp Modal for single contact

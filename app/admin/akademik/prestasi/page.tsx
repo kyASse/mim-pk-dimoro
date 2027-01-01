@@ -2,7 +2,7 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, ChevronRight, Home, ArrowLeft, Trophy } from "lucide-react";
+import { Plus, ChevronRight, Home, ArrowLeft, Trophy, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PrestasiManagement, { type PrestasiItem } from "@/components/admin/akademik/prestasi/PrestasiManagement";
 import { SCHOOL_NAME } from "@/lib/school-config";
@@ -83,12 +83,12 @@ export default async function AdminPrestasiPage() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                     <Button
                         asChild
                         variant="outline"
                         size="sm"
-                        className="h-9 px-3 text-xs border-border hover:bg-muted text-foreground"
+                        className="h-10 sm:h-9 px-3 text-xs border-border hover:bg-muted text-foreground"
                     >
                         <Link href="/admin">
                             <ArrowLeft className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
@@ -98,8 +98,20 @@ export default async function AdminPrestasiPage() {
 
                     <Button
                         asChild
+                        variant="outline"
                         size="sm"
-                        className="h-9 px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+                        className="h-10 sm:h-9 px-3 text-xs font-medium border-border hover:bg-muted text-foreground"
+                    >
+                        <Link href="/admin/akademik/prestasi/import">
+                            <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
+                            Import Excel
+                        </Link>
+                    </Button>
+
+                    <Button
+                        asChild
+                        size="sm"
+                        className="h-10 sm:h-9 px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                     >
                         <Link href="/admin/akademik/prestasi/tambah">
                             <Plus className="w-3.5 h-3.5 mr-1.5" />

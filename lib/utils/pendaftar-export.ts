@@ -1,8 +1,22 @@
 import {
+  downloadCsvFile,
   sanitizeSpreadsheetFormulaForExport,
   writeSpreadsheetFile,
   type SpreadsheetSheetData,
 } from '@/lib/import/spreadsheet';
+
+export const PENDAFTAR_CSV_HEADERS = [
+  'No',
+  'ID Registrasi',
+  'NIK',
+  'Nama Siswa',
+  'Jenis Kelamin',
+  'Nama Ayah',
+  'Nama Ibu',
+  'No Telepon',
+  'Tanggal Daftar',
+  'Status',
+];
 
 export const EMIS_DAPODIK_HEADERS = [
   'No',
@@ -211,5 +225,48 @@ export async function exportToExcelEmisDapodik(
 
   const today = new Date().toISOString().split('T')[0];
   await writeSpreadsheetFile([sheet], `${filenamePrefix}_${today}.xlsx`);
+  return true;
+}
+
+export function preparePendaftarCsvRows(
+  pendaftarList: Array<Record<string, unknown>>,
+  regIdMap: Map<string, string>
+): Array<Array<string | number>> {
+  return pendaftarList.map((item, index) => {
+    const idKey = typeof item.id === 'string' ? item.id : '';
+    const regId = regIdMap.get(idKey) ?? '';
+    const rawGender = item.jenis_kelamin;
+    const gender =
+      rawGender === 'L'
+        ? 'Laki-laki'
+        : rawGender === 'P'
+        ? 'Perempuan'
+        : safeText(rawGender);
+
+    return [
+      index + 1,
+      safeText(regId),
+      safeText(item.nomor_induk),
+      safeText(item.nama_lengkap),
+      gender,
+      safeText(item.nama_ayah_kandung),
+      safeText(item.nama_ibu_kandung),
+      safeText(item.nomor_telepon),
+      formatDateId(item.created_at),
+      safeText(item.status_pendaftaran, 'Menunggu Persetujuan'),
+    ];
+  });
+}
+
+export function exportToCsvPendaftar(
+  pendaftarList: Array<Record<string, unknown>>,
+  regIdMap: Map<string, string>,
+  filenamePrefix = 'pendaftar_mim_pk_dimoro'
+): boolean {
+  if (pendaftarList.length === 0) return false;
+
+  const rows = preparePendaftarCsvRows(pendaftarList, regIdMap);
+  const today = new Date().toISOString().split('T')[0];
+  downloadCsvFile(PENDAFTAR_CSV_HEADERS, rows, `${filenamePrefix}_${today}.csv`);
   return true;
 }

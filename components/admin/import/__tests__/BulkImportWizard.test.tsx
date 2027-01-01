@@ -484,7 +484,7 @@ describe('BulkImportWizard', () => {
         totalChunks: number;
         rows: Array<{ rowNumber: number; raw: Record<string, unknown> }>;
       }): Promise<{ success: boolean; result: BatchCommitChunkResult }> => {
-        if (payload.chunkIndex === 0) {
+        if (payload.chunkIndex === 1) {
           return {
             success: true,
             result: {
@@ -535,8 +535,10 @@ describe('BulkImportWizard', () => {
 
     const firstChunk = onCommitChunk.mock.calls[0][0];
     const secondChunk = onCommitChunk.mock.calls[1][0];
+    expect(firstChunk.chunkIndex).toBe(1);
     expect(firstChunk.rows).toHaveLength(50);
     expect(firstChunk.totalChunks).toBe(2);
+    expect(secondChunk.chunkIndex).toBe(2);
     expect(secondChunk.rows).toHaveLength(15);
     expect(secondChunk.totalChunks).toBe(2);
 

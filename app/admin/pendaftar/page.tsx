@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = 'force-dynamic';
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PendaftarTable from "@/components/admin/PendaftarTable";
 import { parseRekeningPpdb } from "@/lib/utils/rekening-ppdb";
@@ -75,8 +75,14 @@ export default async function KelolaPendaftarPage() {
                         Pusat komando verifikasi, administrasi, dan pemantauan calon siswa baru MIM PK Dimoro
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" asChild className="gap-1.5 shadow-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" asChild className="h-10 gap-1.5 shadow-sm sm:h-9">
+                        <Link href="/admin/pendaftar/import">
+                            <FileSpreadsheet className="h-4 w-4" />
+                            Import Offline
+                        </Link>
+                    </Button>
+                    <Button variant="outline" size="sm" asChild className="h-10 gap-1.5 shadow-sm sm:h-9">
                         <Link href="/admin">
                             <ArrowLeft className="h-4 w-4" />
                             Kembali ke Dasbor

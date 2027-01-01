@@ -309,7 +309,9 @@ export async function writeSpreadsheetFile(
 function escapeCsvCellForExport(value: string | number): string {
   const str =
     typeof value === 'string'
-      ? sanitizeSpreadsheetFormulaForExport(value)
+      ? value === '-'
+        ? '-' // Preserve literal empty-cell dash fallback without prefixing an apostrophe.
+        : sanitizeSpreadsheetFormulaForExport(value)
       : String(value);
 
   if (/[",\r\n]/.test(str)) {
@@ -319,21 +321,31 @@ function escapeCsvCellForExport(value: string | number): string {
 }
 
 /**
- * Mengekspor baris gagal impor ke file CSV ber-UTF-8 BOM sesuai RFC 4180
- * dengan netralisasi formula injection pada nilai string.
+ * Menserialisasi header dan baris data ke teks CSV ber-UTF-8 BOM sesuai RFC 4180
+ * dengan pemisah baris CRLF (\r\n) dan netralisasi formula injection pada nilai string.
  */
-export function exportFailedRowsCsv(
+export function serializeCsvForExport(
+  headers: string[],
+  rows: Array<Array<string | number>>
+): string {
+  const lines = [
+    headers.map(escapeCsvCellForExport).join(','),
+    ...rows.map((row) => row.map(escapeCsvCellForExport).join(',')),
+  ];
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+/**
+ * Memicu unduhan file CSV ber-UTF-8 BOM di browser dengan ekstensi .csv.
+ */
+export function downloadCsvFile(
   headers: string[],
   rows: Array<Array<string | number>>,
   filename: string
 ): void {
   if (typeof window === 'undefined') return;
 
-  const lines = [
-    headers.map(escapeCsvCellForExport).join(','),
-    ...rows.map((row) => row.map(escapeCsvCellForExport).join(',')),
-  ];
-  const content = `\uFEFF${lines.join('\r\n')}`;
+  const content = serializeCsvForExport(headers, rows);
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
 
@@ -347,4 +359,16 @@ export function exportFailedRowsCsv(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Mengekspor baris gagal impor ke file CSV ber-UTF-8 BOM sesuai RFC 4180
+ * dengan netralisasi formula injection pada nilai string.
+ */
+export function exportFailedRowsCsv(
+  headers: string[],
+  rows: Array<Array<string | number>>,
+  filename: string
+): void {
+  downloadCsvFile(headers, rows, filename);
 }

@@ -2,7 +2,7 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, ExternalLink, ChevronRight, Home, ArrowLeft } from "lucide-react";
+import { Plus, ExternalLink, ChevronRight, Home, ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import KalenderManagement, { type KegiatanAkademik } from "@/components/admin/kalender/KalenderManagement";
 import AcademicYearDownloadDialog from "@/components/kalender/AcademicYearDownloadDialog";
@@ -87,6 +87,17 @@ export default async function KelolaKalenderPage() {
                         <Link href="/kalender-akademik" target="_blank" rel="noopener noreferrer">
                             <ExternalLink className="w-4 h-4 mr-1.5 text-muted-foreground" />
                             <span>Lihat Publik</span>
+                        </Link>
+                    </Button>
+
+                    <Button
+                        variant="outline"
+                        asChild
+                        className="flex-1 sm:flex-initial h-10 rounded-xl border-border/80 text-foreground hover:bg-muted text-xs sm:text-sm font-medium"
+                    >
+                        <Link href="/admin/kalender/import">
+                            <FileSpreadsheet className="w-4 h-4 mr-1.5 text-muted-foreground" />
+                            <span>Import Excel</span>
                         </Link>
                     </Button>
 

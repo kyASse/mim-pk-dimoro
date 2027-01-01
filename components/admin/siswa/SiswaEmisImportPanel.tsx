@@ -300,8 +300,7 @@ export default function SiswaEmisImportPanel({
       tahunAjaran: tahunAjaran.trim(),
       duplicateStrategy: payload.duplicateStrategy,
       importSessionId: payload.importSessionId,
-      // BulkImportWizard emits 0-based chunkIndex; server Zod schema requires 1-based.
-      chunkIndex: payload.chunkIndex + 1,
+      chunkIndex: payload.chunkIndex,
       totalChunks: payload.totalChunks,
       rows: payload.rows,
       rombelMapping: hasMapping ? resolvedMappingRef.current : undefined,

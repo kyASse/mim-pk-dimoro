@@ -26,10 +26,12 @@ import {
   ALLOWED_IMPORT_EXTENSIONS,
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
+  downloadCsvFile,
   exportFailedRowsCsv,
   parseCsvText,
   parseSpreadsheetFile,
   sanitizeSpreadsheetFormulaForExport,
+  serializeCsvForExport,
   validateImportFile,
   writeSpreadsheetFile,
 } from '../spreadsheet';
@@ -346,6 +348,77 @@ describe('lib/import/spreadsheet', () => {
       expect(global.URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/failed');
 
       global.Blob = originalBlob;
+    });
+  });
+
+  describe('serializeCsvForExport', () => {
+    it('prepends UTF-8 BOM, joins rows with CRLF, applies RFC 4180 quoting, neutralizes formula triggers, and keeps numbers unquoted', () => {
+      const csv = serializeCsvForExport(
+        ['No', 'Formula', 'Catatan', 'Fallback'],
+        [
+          [1, '=CMD("calc")', 'Jl. Mawar, RT 01\nRW 02', '-'],
+          [12, '+628123', 'Baris\rdengan CR & "kutip"', '  -1'],
+          [13, '@SUM(1)', 'Teks biasa', 'Aman'],
+        ]
+      );
+
+      expect(csv.startsWith('\uFEFF')).toBe(true);
+      expect(csv).toBe(
+        '\uFEFFNo,Formula,Catatan,Fallback\r\n' +
+          '1,"\'=CMD(""calc"")","Jl. Mawar, RT 01\nRW 02",-\r\n' +
+          '12,\'+628123,"Baris\rdengan CR & ""kutip""",\'  -1\r\n' +
+          '13,\'@SUM(1),Teks biasa,Aman'
+      );
+    });
+  });
+
+  describe('downloadCsvFile', () => {
+    it('creates UTF-8 CSV Blob, enforces .csv suffix, clicks and removes link, and revokes object URL', () => {
+      global.URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/export');
+      global.URL.revokeObjectURL = vi.fn();
+
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const appendSpy = vi.spyOn(document.body, 'appendChild');
+      const removeSpy = vi.spyOn(document.body, 'removeChild');
+      const originalBlob = global.Blob;
+      const capturedOptions: Array<BlobPropertyBag | undefined> = [];
+      const capturedContent: string[] = [];
+
+      global.Blob = class MockBlob extends originalBlob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          capturedOptions.push(options);
+          if (parts) {
+            capturedContent.push(parts.map(String).join(''));
+          }
+        }
+      } as unknown as typeof Blob;
+
+      downloadCsvFile(['No', 'Nama'], [[1, '=EVIL()']], 'laporan-pendaftar');
+
+      expect(capturedOptions[0]).toEqual({ type: 'text/csv;charset=utf-8;' });
+      expect(capturedContent[0]).toBe("\uFEFFNo,Nama\r\n1,'=EVIL()");
+
+      expect(appendSpy).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(removeSpy).toHaveBeenCalledTimes(1);
+      const anchor = clickSpy.mock.instances[0] as HTMLAnchorElement;
+      expect(anchor.getAttribute('download')).toBe('laporan-pendaftar.csv');
+      expect(removeSpy).toHaveBeenCalledWith(anchor);
+      expect(global.URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/export');
+
+      global.Blob = originalBlob;
+    });
+
+    it('does not duplicate .csv suffix when filename already ends with .csv', () => {
+      global.URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/export-2');
+      global.URL.revokeObjectURL = vi.fn();
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      downloadCsvFile(['No'], [[1]], 'sudah-ada.csv');
+
+      const anchor = clickSpy.mock.instances[0] as HTMLAnchorElement;
+      expect(anchor.getAttribute('download')).toBe('sudah-ada.csv');
     });
   });
 });

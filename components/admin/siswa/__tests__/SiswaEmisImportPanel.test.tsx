@@ -321,7 +321,7 @@ describe('SiswaEmisImportPanel', () => {
 
     const commitPayload = mockCommitImportSiswaBatchAction.mock.calls[0][0];
     expect(commitPayload.tahunAjaran).toBe('2026/2027');
-    expect(commitPayload.chunkIndex).toBe(1); // 1-based for server Zod schema!
+    expect(commitPayload.chunkIndex).toBe(1); // BulkImportWizard emits 1-based; must not double +1 to 2.
     expect(commitPayload.totalChunks).toBe(1);
     expect(commitPayload.rombelMapping).toMatchObject({
       'Kelas 1C': { rombelId: 'rombel-new-1c', rombelNama: 'Kelas 1C' },
