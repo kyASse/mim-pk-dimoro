@@ -3,6 +3,7 @@
 import React from 'react';
 import { Search, X, CalendarDays, ListOrdered, Download } from 'lucide-react';
 import { getCategoryConfig } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 
 export interface CalendarHeaderBarProps {
   searchQuery: string;
@@ -14,6 +15,7 @@ export interface CalendarHeaderBarProps {
   categories: string[];
   onSyncAll?: () => void;
   downloadAction?: React.ReactNode;
+  masterCategories?: MasterKategoriRecord[];
 }
 
 export default function CalendarHeaderBar({
@@ -26,6 +28,7 @@ export default function CalendarHeaderBar({
   categories,
   onSyncAll,
   downloadAction,
+  masterCategories,
 }: CalendarHeaderBarProps) {
   return (
     <div className="p-1.5 sm:p-2 bg-emerald-950/5 dark:bg-white/5 ring-1 ring-emerald-950/10 dark:ring-white/10 rounded-2xl sm:rounded-3xl">
@@ -118,7 +121,7 @@ export default function CalendarHeaderBar({
           </button>
 
           {categories.map((category) => {
-            const config = getCategoryConfig(category);
+            const config = getCategoryConfig(category, masterCategories);
             const isSelected = selectedCategory === category;
 
             return (

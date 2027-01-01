@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AcademicCalendarEventLike } from '@/lib/utils/academic-year';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import * as calendarExport from '@/lib/utils/calendar-export';
 import KalenderPrintView from '../KalenderPrintView';
 import PrintKalenderToolbar, { resolveBackHref } from '../PrintKalenderToolbar';
@@ -116,6 +117,95 @@ describe('KalenderPrintView & PrintKalenderToolbar', () => {
 
       expect(screen.getByText(/Tahun Pelajaran 2026\/2027/i)).toBeInTheDocument();
       expect(screen.getAllByText(/Belum ada agenda terjadwal/i)).toHaveLength(2);
+    });
+
+    it('orders legend categories by master_kategori.urutan and renders custom dotColor in legend and table rows', () => {
+      const customEvents: AcademicCalendarEventLike[] = [
+        {
+          id: 11,
+          judul: 'Agenda Unmatched Akhir',
+          tanggal: '2026-08-10',
+          kategori: 'Kegiatan Akhir',
+        },
+        {
+          id: 12,
+          judul: 'Libur Semester Gasal',
+          tanggal: '2026-12-20',
+          kategori: 'Libur Semester',
+        },
+        {
+          id: 13,
+          judul: 'Wisuda Tahfidz',
+          tanggal: '2027-05-12',
+          kategori: 'Tahfidz Akbar',
+        },
+      ];
+
+      const customCategories: MasterKategoriRecord[] = [
+        {
+          id: 'cat-unused',
+          modul: 'kalender',
+          nama: 'Parenting',
+          slug: 'parenting',
+          warna: '#2563eb',
+          color_token: 'blue',
+          urutan: 0,
+          is_active: true,
+        },
+        {
+          id: 'cat-tahfidz',
+          modul: 'kalender',
+          nama: 'Tahfidz Akbar',
+          slug: 'tahfidz-akbar',
+          warna: '#0f766e',
+          color_token: 'teal',
+          urutan: 1,
+          is_active: true,
+        },
+        {
+          id: 'cat-libur',
+          modul: 'kalender',
+          nama: 'Libur Semester',
+          slug: 'libur-semester',
+          warna: '#0369a1',
+          color_token: 'sky',
+          urutan: 2,
+          is_active: true,
+        },
+      ];
+
+      render(
+        <KalenderPrintView
+          academicYear="2026/2027"
+          events={customEvents}
+          referenceDate={refDate}
+          categories={customCategories}
+        />
+      );
+
+      const legend = screen.getByRole('region', { name: /Legenda Kategori/i });
+      const legendItems = Array.from(legend.querySelectorAll('div > span')).map((span) =>
+        span.textContent?.trim()
+      );
+      expect(legendItems).toEqual(['Tahfidz Akbar', 'Libur Semester', 'Kegiatan Akhir']);
+
+      const legendTahfidzDot = legend
+        .querySelectorAll('div > span')[0]
+        .querySelector('span.rounded-full');
+      expect(legendTahfidzDot).toHaveStyle({ backgroundColor: '#0f766e' });
+
+      const legendLiburDot = legend
+        .querySelectorAll('div > span')[1]
+        .querySelector('span.rounded-full');
+      expect(legendLiburDot).toHaveStyle({ backgroundColor: '#0369a1' });
+
+      const tahfidzRow = screen.getByText('Wisuda Tahfidz').closest('tr')!;
+      const tahfidzRowDot = tahfidzRow.querySelector('span.rounded-full');
+      expect(tahfidzRowDot).toHaveStyle({ backgroundColor: '#0f766e' });
+
+      const liburRow = screen.getByText('Libur Semester Gasal').closest('tr')!;
+      const liburRowDot = liburRow.querySelector('span.rounded-full');
+      expect(liburRowDot).toHaveStyle({ backgroundColor: '#0369a1' });
     });
   });
 

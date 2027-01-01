@@ -8,13 +8,15 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import DeleteKegiatanButton from '@/app/admin/kalender/DeleteKegiatanButton';
 import { getCategoryConfig, getCategoryBadgeClasses } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import type { KegiatanAkademik } from './KalenderManagement';
 
 interface KalenderTableProps {
   kegiatan: KegiatanAkademik[];
+  categories?: MasterKategoriRecord[];
 }
 
-export default function KalenderTable({ kegiatan }: KalenderTableProps) {
+export default function KalenderTable({ kegiatan, categories }: KalenderTableProps) {
   const formatTanggal = (tanggal: string) => {
     const d = new Date(tanggal);
     return d.toLocaleDateString('id-ID', {
@@ -56,7 +58,7 @@ export default function KalenderTable({ kegiatan }: KalenderTableProps) {
               </tr>
             ) : (
               kegiatan.map((item, index) => {
-                const catConfig = getCategoryConfig(item.kategori);
+                const catConfig = getCategoryConfig(item.kategori, categories);
                 const isMultiDay = item.tanggal_berakhir && item.tanggal_berakhir !== item.tanggal;
 
                 return (
@@ -112,7 +114,8 @@ export default function KalenderTable({ kegiatan }: KalenderTableProps) {
                       <Badge
                         variant="outline"
                         className={`text-xs px-2.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1.5 border shadow-2xs ${getCategoryBadgeClasses(
-                          item.kategori
+                          item.kategori,
+                          categories
                         )}`}
                       >
                         <span

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   BERITA_STATUSES,
   BERITA_PAGE_SIZE,
+  MAX_KATEGORI_LENGTH,
   normalizeBeritaStatus,
   getBeritaStatusLabel,
   getIndonesianMonthLabel,
@@ -11,6 +12,7 @@ import {
   clampPage,
   buildBeritaUrl,
   getVisiblePageNumbers,
+  escapeIlikeExact,
 } from '../berita-archive';
 
 describe('berita-archive utilities', () => {
@@ -18,6 +20,7 @@ describe('berita-archive utilities', () => {
     it('exports expected status tuple and page size', () => {
       expect(BERITA_STATUSES).toEqual(['draft', 'terbit', 'arsip']);
       expect(BERITA_PAGE_SIZE).toBe(9);
+      expect(MAX_KATEGORI_LENGTH).toBe(60);
     });
 
     it('normalizes legacy and canonical statuses safely', () => {
@@ -137,6 +140,41 @@ describe('berita-archive utilities', () => {
         page: 3,
       });
     });
+
+    it('parses kategori on both tabs, trims whitespace, handles arrays, and drops empty or >60 char values', () => {
+      expect(
+        parseBeritaSearchParams({
+          kategori: '  Prestasi  ',
+        })
+      ).toEqual({
+        tab: 'terbaru',
+        tahun: undefined,
+        bulan: undefined,
+        kategori: 'Prestasi',
+        q: '',
+        page: 1,
+      });
+
+      expect(
+        parseBeritaSearchParams({
+          tab: 'arsip',
+          tahun: '2025',
+          kategori: ['  Pengumuman  ', 'Kegiatan'],
+        })
+      ).toEqual({
+        tab: 'arsip',
+        tahun: 2025,
+        bulan: undefined,
+        kategori: 'Pengumuman',
+        q: '',
+        page: 1,
+      });
+
+      expect(parseBeritaSearchParams({ kategori: '   ' }).kategori).toBeUndefined();
+      expect(parseBeritaSearchParams({ kategori: '' }).kategori).toBeUndefined();
+      expect(parseBeritaSearchParams({ kategori: 'a'.repeat(60) }).kategori).toBe('a'.repeat(60));
+      expect(parseBeritaSearchParams({ kategori: 'a'.repeat(61) }).kategori).toBeUndefined();
+    });
   });
 
   describe('getDateRangeForPeriod', () => {
@@ -241,6 +279,38 @@ describe('berita-archive utilities', () => {
           page: 2,
         })
       ).toBe('/berita?tab=arsip&tahun=2025&bulan=11&q=tahfidz&page=2');
+    });
+
+    it('includes non-empty kategori on both tabs and omits empty or undefined kategori', () => {
+      expect(
+        buildBeritaUrl({
+          tab: 'terbaru',
+          kategori: '  Prestasi  ',
+          q: 'juara',
+          page: 2,
+        })
+      ).toBe('/berita?kategori=Prestasi&q=juara&page=2');
+
+      expect(
+        buildBeritaUrl({
+          tab: 'arsip',
+          tahun: 2025,
+          bulan: 11,
+          kategori: 'Pengumuman',
+          q: 'ppdb',
+          page: 3,
+        })
+      ).toBe('/berita?tab=arsip&tahun=2025&bulan=11&kategori=Pengumuman&q=ppdb&page=3');
+
+      expect(buildBeritaUrl({ tab: 'terbaru', kategori: '   ' })).toBe('/berita');
+      expect(buildBeritaUrl({ tab: 'arsip', kategori: undefined })).toBe('/berita?tab=arsip');
+    });
+  });
+
+  describe('escapeIlikeExact', () => {
+    it('escapes SQL ILIKE wildcard characters (%, _, and backslash)', () => {
+      expect(escapeIlikeExact('50%_off\\deal')).toBe('50\\%\\_off\\\\deal');
+      expect(escapeIlikeExact('Pengumuman Biasa')).toBe('Pengumuman Biasa');
     });
   });
 

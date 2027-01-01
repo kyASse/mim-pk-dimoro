@@ -86,22 +86,48 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
     then: (onfulfilled: (value: QueryResult) => unknown) => Promise<unknown>;
   }
 
+  const mockCategories = [
+    {
+      id: "cat-1",
+      modul: "berita",
+      nama: "PPDB",
+      slug: "ppdb",
+      warna: "#2563eb",
+      color_token: "blue",
+      urutan: 1,
+      is_active: true,
+    },
+    {
+      id: "cat-2",
+      modul: "berita",
+      nama: "Prestasi",
+      slug: "prestasi",
+      warna: "#9333ea",
+      color_token: "purple",
+      urutan: 2,
+      is_active: true,
+    },
+  ];
+
   const setupMockSupabase = (
     listData: Array<Record<string, unknown>> | null,
     options?: {
       error?: unknown;
       count?: number;
-      metaRows?: Array<{ status: string; tanggal_terbit: string | null }>;
+      metaRows?: Array<{ status: string; tanggal_terbit: string | null; kategori?: string | null }>;
+      categories?: Array<Record<string, unknown>>;
       secondPageData?: Array<Record<string, unknown>> | null;
     }
   ) => {
     const error = options?.error ?? null;
     const totalCount = options?.count ?? (listData ? listData.length : 0);
+    const categories = options?.categories ?? mockCategories;
     const metaRows =
       options?.metaRows ??
       (listData ?? []).map((item) => ({
         status: String(item.status ?? "terbit"),
         tanggal_terbit: (item.tanggal_terbit as string | null) ?? null,
+        kategori: (item.kategori as string | null) ?? null,
       }));
 
     const listBuilders: MockQueryBuilder[] = [];
@@ -128,7 +154,7 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
     };
 
     const mockSelect = vi.fn((columns: string, selectOptions?: { count?: string; head?: boolean }) => {
-      if (columns === "status, tanggal_terbit") {
+      if (columns === "status, tanggal_terbit, kategori") {
         return createBuilder(() => ({ data: metaRows, error: null }));
       }
 
@@ -151,10 +177,21 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       return builder;
     });
 
-    const mockSupabase = {
-      from: vi.fn().mockReturnValue({
+    const mockFrom = vi.fn((table: string) => {
+      if (table === "master_kategori") {
+        return {
+          select: vi.fn().mockReturnValue(
+            createBuilder(() => ({ data: categories, error: null }))
+          ),
+        };
+      }
+      return {
         select: mockSelect,
-      }),
+      };
+    });
+
+    const mockSupabase = {
+      from: mockFrom,
       get listBuilder() {
         return listBuilders[0];
       },
@@ -341,6 +378,111 @@ describe("Public Berita Archive Page (app/berita/page.tsx)", () => {
       expect(screen.getByText("Berita Tidak Ditemukan")).toBeDefined();
       expect(screen.getByText(/Tidak ditemukan berita dengan kata kunci "KataKunciTidakAda"/i)).toBeDefined();
       expect(screen.getByRole("link", { name: /Lihat Semua Berita/i })).toBeDefined();
+    });
+  });
+
+  describe("Category Filtering", () => {
+    it("applies ilike kategori filter and preserves hidden kategori input in GET search form", async () => {
+      const mockSupabase = setupMockSupabase(
+        [
+          {
+            ...mockNewsItems[0],
+            kategori: "PPDB",
+          },
+        ],
+        {
+          metaRows: [
+            { status: "terbit", tanggal_terbit: "2026-02-01", kategori: "PPDB" },
+            { status: "terbit", tanggal_terbit: "2026-02-02", kategori: "Prestasi" },
+          ],
+        }
+      );
+
+      const searchParams = Promise.resolve({ kategori: "PPDB" });
+      const jsx = await BeritaPage({ searchParams });
+      const { container } = render(jsx);
+
+      expect(mockSupabase.from).toHaveBeenCalledWith("master_kategori");
+      expect(mockSupabase.listBuilder.ilike).toHaveBeenCalledWith("kategori", "PPDB");
+
+      const hiddenKategori = container.querySelector(
+        'input[type="hidden"][name="kategori"]'
+      ) as HTMLInputElement | null;
+      expect(hiddenKategori?.value).toBe("PPDB");
+    });
+
+    it("escapes SQL wildcard characters (%, _, \\) before calling .ilike on kategori", async () => {
+      const mockSupabase = setupMockSupabase([], {
+        metaRows: [],
+      });
+
+      const searchParams = Promise.resolve({ kategori: "50%_off\\test" });
+      const jsx = await BeritaPage({ searchParams });
+      render(jsx);
+
+      expect(mockSupabase.listBuilder.ilike).toHaveBeenCalledWith(
+        "kategori",
+        "50\\%\\_off\\\\test"
+      );
+    });
+
+    it("scopes tab and year counts to active kategori while keeping other categoryOptions from unfiltered active tab rows", async () => {
+      setupMockSupabase(
+        [
+          {
+            ...mockArchivedItems[0],
+            kategori: "PPDB",
+          },
+        ],
+        {
+          metaRows: [
+            { status: "terbit", tanggal_terbit: "2026-03-01", kategori: " ppdb " },
+            { status: "terbit", tanggal_terbit: "2026-03-02", kategori: "Prestasi" },
+            { status: "arsip", tanggal_terbit: "2025-06-15", kategori: "PPDB" },
+            { status: "arsip", tanggal_terbit: "2025-07-01", kategori: "Prestasi" },
+            { status: "arsip", tanggal_terbit: "2024-04-10", kategori: "Kegiatan Lama" },
+          ],
+        }
+      );
+
+      const searchParams = Promise.resolve({ tab: "arsip", kategori: "PPDB" });
+      const jsx = await BeritaPage({ searchParams });
+      render(jsx);
+
+      // Counts scoped to PPDB only: 1 terbit, 1 arsip (in 2025), no 2024
+      expect(screen.getByRole("link", { name: /Berita Terbaru \(1\)/i })).toBeDefined();
+      expect(screen.getByRole("link", { name: /Arsip Berita \(1\)/i })).toBeDefined();
+      expect(screen.getByRole("link", { name: /2025 \(1\)/i })).toBeDefined();
+      expect(screen.queryByRole("link", { name: /2024/i })).toBeNull();
+
+      // Category options still include other categories from unfiltered active tab rows
+      expect(screen.getByRole("link", { name: /^PPDB$/i })).toBeDefined();
+      expect(screen.getByRole("link", { name: /^Prestasi$/i })).toBeDefined();
+      expect(screen.getByRole("link", { name: /^Kegiatan Lama$/i })).toBeDefined();
+    });
+
+    it("shows active category name and reset link clearing kategori while preserving tab/tahun/bulan/q in empty state", async () => {
+      setupMockSupabase([], {
+        metaRows: [
+          { status: "arsip", tanggal_terbit: "2025-06-15", kategori: "Prestasi" },
+        ],
+      });
+
+      const searchParams = Promise.resolve({
+        tab: "arsip",
+        tahun: "2025",
+        bulan: "6",
+        kategori: "PPDB",
+        q: "Pendaftaran",
+      });
+      const jsx = await BeritaPage({ searchParams });
+      render(jsx);
+
+      expect(screen.getByText(/PPDB/i, { selector: "p" })).toBeDefined();
+      const resetLink = screen.getByRole("link", { name: /Reset Filter Kategori/i });
+      expect(resetLink.getAttribute("href")).toBe(
+        "/berita?tab=arsip&tahun=2025&bulan=6&q=Pendaftaran"
+      );
     });
   });
 });

@@ -14,6 +14,10 @@ import {
   normalizeBeritaStatus,
   type BeritaStatus,
 } from '@/lib/utils/berita-archive';
+import {
+  getKategoriBadgeClasses,
+  type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 
 export type BeritaItem = {
   id: number;
@@ -22,11 +26,13 @@ export type BeritaItem = {
   image_url: string;
   status: string;
   ringkasan?: string | null;
+  kategori?: string | null;
 };
 
 interface BeritaMobileCardProps {
   item: BeritaItem;
   index: number;
+  categories?: MasterKategoriRecord[];
 }
 
 const BADGE_CLASSES: Record<BeritaStatus, string> = {
@@ -36,8 +42,9 @@ const BADGE_CLASSES: Record<BeritaStatus, string> = {
   arsip: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
 };
 
-export default function BeritaMobileCard({ item, index }: BeritaMobileCardProps) {
+export default function BeritaMobileCard({ item, index, categories }: BeritaMobileCardProps) {
   const normalizedStatus = normalizeBeritaStatus(item.status);
+  const trimmedKategori = item.kategori?.trim() ?? '';
 
   const formattedDate = new Date(item.tanggal_terbit).toLocaleDateString('id-ID', {
     day: 'numeric',
@@ -84,9 +91,20 @@ export default function BeritaMobileCard({ item, index }: BeritaMobileCardProps)
             {item.judul}
           </h3>
 
-          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div className="flex items-center flex-wrap gap-1.5 text-[11px] text-muted-foreground">
             <Calendar className="w-3.5 h-3.5 text-muted-foreground/70" />
             <span>{formattedDate}</span>
+            {trimmedKategori && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  'text-[10px] font-medium px-2 py-0.5 rounded-full border w-fit',
+                  getKategoriBadgeClasses(trimmedKategori, categories)
+                )}
+              >
+                {trimmedKategori}
+              </Badge>
+            )}
           </div>
         </div>
       </div>

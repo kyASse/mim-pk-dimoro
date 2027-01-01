@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import KalenderTable from './KalenderTable';
 import KalenderMobileList from './KalenderMobileList';
 import { getCategoryConfig } from '@/lib/constants/calendar';
+import { mergeKategoriTabs, type MasterKategoriRecord } from '@/lib/utils/kategori';
 
 export type KegiatanAkademik = {
   id: number;
@@ -23,20 +24,25 @@ export type KegiatanAkademik = {
 
 interface KalenderManagementProps {
   initialKegiatan: KegiatanAkademik[];
+  categories?: MasterKategoriRecord[];
 }
 
-export default function KalenderManagement({ initialKegiatan }: KalenderManagementProps) {
+export default function KalenderManagement({ initialKegiatan, categories }: KalenderManagementProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedKategori, setSelectedKategori] = useState<string>('Semua');
 
-  // Daftar kategori unik yang ada di data
+  // Daftar kategori tab: master aktif terurut + kategori historis yang masih dipakai
   const categoriesList = useMemo(() => {
+    const usedNames = initialKegiatan.map((k) => k.kategori);
+    if (categories !== undefined) {
+      return mergeKategoriTabs(categories, usedNames);
+    }
     const set = new Set<string>();
-    initialKegiatan.forEach((k) => {
-      if (k.kategori) set.add(k.kategori);
+    usedNames.forEach((name) => {
+      if (name) set.add(name);
     });
     return Array.from(set);
-  }, [initialKegiatan]);
+  }, [initialKegiatan, categories]);
 
   // Perhitungan metrics
   const metrics = useMemo(() => {
@@ -73,7 +79,9 @@ export default function KalenderManagement({ initialKegiatan }: KalenderManageme
         item.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.deskripsi && item.deskripsi.toLowerCase().includes(searchQuery.toLowerCase()));
 
-      const matchesCategory = selectedKategori === 'Semua' || item.kategori === selectedKategori;
+      const matchesCategory =
+        selectedKategori === 'Semua' ||
+        item.kategori.trim().toLowerCase() === selectedKategori.trim().toLowerCase();
 
       return matchesSearch && matchesCategory;
     });
@@ -193,7 +201,7 @@ export default function KalenderManagement({ initialKegiatan }: KalenderManageme
           <button
             type="button"
             onClick={() => setSelectedKategori('Semua')}
-            className={`shrink-0 whitespace-nowrap min-w-max px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border ${
+            className={`shrink-0 whitespace-nowrap min-w-max px-4 py-1.5 rounded-full text-xs font-semibold transition-all border ${
               selectedKategori === 'Semua'
                 ? 'bg-primary text-primary-foreground border-primary shadow-xs'
                 : 'bg-muted/60 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted'
@@ -203,8 +211,11 @@ export default function KalenderManagement({ initialKegiatan }: KalenderManageme
           </button>
 
           {categoriesList.map((cat) => {
-            const config = getCategoryConfig(cat);
-            const count = initialKegiatan.filter((k) => k.kategori === cat).length;
+            const config = getCategoryConfig(cat, categories);
+            const normalizedCat = cat.trim().toLowerCase();
+            const count = initialKegiatan.filter(
+              (k) => k.kategori.trim().toLowerCase() === normalizedCat
+            ).length;
             const isSelected = selectedKategori === cat;
 
             return (
@@ -212,7 +223,7 @@ export default function KalenderManagement({ initialKegiatan }: KalenderManageme
                 key={cat}
                 type="button"
                 onClick={() => setSelectedKategori(cat)}
-                className={`shrink-0 whitespace-nowrap min-w-max px-3 py-1.5 rounded-full text-xs font-medium transition-all inline-flex items-center gap-1.5 border ${
+                className={`shrink-0 whitespace-nowrap min-w-max px-4 py-1.5 rounded-full text-xs font-medium transition-all inline-flex items-center gap-1.5 border ${
                   isSelected
                     ? 'bg-foreground text-background border-foreground shadow-xs font-semibold'
                     : 'bg-background text-muted-foreground border-border/80 hover:text-foreground hover:bg-muted/50'
@@ -237,8 +248,8 @@ export default function KalenderManagement({ initialKegiatan }: KalenderManageme
       </div>
 
       {/* Views: Desktop Table & Mobile Cards */}
-      <KalenderTable kegiatan={filteredKegiatan} />
-      <KalenderMobileList kegiatan={filteredKegiatan} />
+      <KalenderTable kegiatan={filteredKegiatan} categories={categories} />
+      <KalenderMobileList kegiatan={filteredKegiatan} categories={categories} />
     </div>
   );
 }

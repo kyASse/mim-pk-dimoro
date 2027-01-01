@@ -13,7 +13,13 @@ import ShareSection from "@/components/berita/ShareSection";
 import { Badge } from "@/components/ui/badge";
 import { SCHOOL_NAME } from "@/lib/school-config";
 import { sanitizeHtml } from "@/lib/utils/sanitize-html";
-import { normalizeBeritaStatus } from "@/lib/utils/berita-archive";
+import {
+    buildBeritaUrl,
+    normalizeBeritaStatus,
+} from "@/lib/utils/berita-archive";
+import { getCategoriesByModul } from "@/lib/services/kategori";
+import { getKategoriBadgeClasses } from "@/lib/utils/kategori";
+import { cn } from "@/lib/utils";
 
 interface PageProps {
     params: Promise<{ id: string }>;
@@ -23,13 +29,18 @@ export default async function BeritaDetailPage({ params }: PageProps) {
     const { id } = await params;
     const supabase = await createClient();
 
-    // Ambil data berita terbit atau arsip berdasarkan ID
-    const { data: berita, error } = await supabase
-        .from('berita')
-        .select('*')
-        .eq('id', id)
-        .in('status', ['terbit', 'arsip'])
-        .single();
+    // Ambil data berita terbit/arsip dan master kategori secara paralel
+    const [beritaResult, categories] = await Promise.all([
+        supabase
+            .from('berita')
+            .select('*')
+            .eq('id', id)
+            .in('status', ['terbit', 'arsip'])
+            .single(),
+        getCategoriesByModul('berita', { includeInactive: true }),
+    ]);
+
+    const { data: berita, error } = beritaResult;
 
     // Jika berita tidak ditemukan atau error
     if (error || !berita) {
@@ -37,6 +48,8 @@ export default async function BeritaDetailPage({ params }: PageProps) {
     }
 
     const isArchived = normalizeBeritaStatus(berita.status) === 'arsip';
+    const trimmedKategori =
+        typeof berita.kategori === 'string' ? berita.kategori.trim() : '';
 
     const { data: penulis } = await supabase
         .from('profiles')
@@ -104,6 +117,29 @@ export default async function BeritaDetailPage({ params }: PageProps) {
                                 <span>
                                     Artikel ini berada di arsip berita madrasah sebagai dokumentasi kegiatan terdahulu.
                                 </span>
+                            </div>
+                        )}
+
+                        {/* Category Badge */}
+                        {trimmedKategori && (
+                            <div className="mb-3 sm:mb-4">
+                                <Link
+                                    href={buildBeritaUrl({
+                                        tab: isArchived ? 'arsip' : 'terbaru',
+                                        kategori: trimmedKategori,
+                                    })}
+                                    className="inline-flex rounded-full hover:opacity-85 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                >
+                                    <Badge
+                                        variant="outline"
+                                        className={cn(
+                                            "text-xs font-semibold px-3 py-1 rounded-full border",
+                                            getKategoriBadgeClasses(trimmedKategori, categories)
+                                        )}
+                                    >
+                                        {trimmedKategori}
+                                    </Badge>
+                                </Link>
                             </div>
                         )}
 

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import BeritaTable, { BeritaItem } from "@/components/admin/berita/BeritaTable";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 import { SCHOOL_NAME } from "@/lib/school-config";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +17,13 @@ export default async function KelolaBeritaPage() {
         return redirect('/auth/login');
     }
 
-    const { data: berita, error } = await supabase
-        .from('berita')
-        .select('id, judul, ringkasan, tanggal_terbit, image_url, status')
-        .order('tanggal_terbit', { ascending: false });
+    const [{ data: berita, error }, categories] = await Promise.all([
+        supabase
+            .from('berita')
+            .select('id, judul, ringkasan, tanggal_terbit, image_url, status, kategori')
+            .order('tanggal_terbit', { ascending: false }),
+        getCategoriesByModul('berita', { includeInactive: true }),
+    ]);
 
     if (error) {
         console.error('Error fetching berita:', error);
@@ -66,7 +70,7 @@ export default async function KelolaBeritaPage() {
             </div>
 
             {/* Interactive Table with Metric Cards & Filter */}
-            <BeritaTable berita={(berita as BeritaItem[]) || []} />
+            <BeritaTable berita={(berita as BeritaItem[]) || []} categories={categories} />
         </div>
     );
 }

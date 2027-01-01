@@ -6,12 +6,14 @@ import {
   groupEventsBySemesterAndMonth,
 } from '@/lib/utils/academic-year';
 import { getCategoryConfig } from '@/lib/constants/calendar';
+import { sortKategoriItems, type MasterKategoriRecord } from '@/lib/utils/kategori';
 import { SCHOOL_DOMAIN, SCHOOL_FULL_NAME } from '@/lib/school-config';
 
 export interface KalenderPrintViewProps {
   academicYear: string;
   events: AcademicCalendarEventLike[];
   referenceDate?: Date;
+  categories?: MasterKategoriRecord[];
 }
 
 function formatPrintTimestamp(date: Date): string {
@@ -26,12 +28,26 @@ export default function KalenderPrintView({
   academicYear,
   events,
   referenceDate,
+  categories,
 }: KalenderPrintViewProps) {
   const yearEvents = filterEventsByAcademicYear(events, academicYear);
   const semesters = groupEventsBySemesterAndMonth(yearEvents, academicYear);
-  const categories = Array.from(
+
+  const orderMap = new Map<string, number>();
+  if (categories && categories.length > 0) {
+    categories.forEach((item) => {
+      orderMap.set(item.nama.trim().toLowerCase(), item.urutan);
+    });
+  }
+  const uniqueCategories = Array.from(
     new Set(yearEvents.map((e) => e.kategori).filter(Boolean))
   );
+  const legendCategories = sortKategoriItems(
+    uniqueCategories.map((nama) => ({
+      nama,
+      urutan: orderMap.get(nama.trim().toLowerCase()) ?? Number.MAX_SAFE_INTEGER,
+    }))
+  ).map((item) => item.nama);
 
   const printDateLabel = formatPrintTimestamp(referenceDate ?? new Date());
   const cleanDomain = SCHOOL_DOMAIN.replace(/^https?:\/\//, '');
@@ -71,7 +87,7 @@ export default function KalenderPrintView({
       </div>
 
       {/* LEGENDA KATEGORI */}
-      {categories.length > 0 && (
+      {legendCategories.length > 0 && (
         <section
           aria-label="Legenda Kategori"
           className="mb-4 rounded border border-gray-300 bg-gray-50/70 px-3 py-2 break-inside-avoid"
@@ -80,8 +96,8 @@ export default function KalenderPrintView({
             Keterangan Kategori Kegiatan
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {categories.map((cat) => {
-              const config = getCategoryConfig(cat);
+            {legendCategories.map((cat) => {
+              const config = getCategoryConfig(cat, categories);
               return (
                 <span
                   key={cat}
@@ -139,7 +155,7 @@ export default function KalenderPrintView({
                       </thead>
                       <tbody>
                         {month.events.map((event) => {
-                          const config = getCategoryConfig(event.kategori);
+                          const config = getCategoryConfig(event.kategori, categories);
                           const dateLabel = formatEventDateRangeId(
                             event.tanggal,
                             event.tanggal_berakhir

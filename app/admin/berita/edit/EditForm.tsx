@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -24,7 +24,9 @@ import { useRouter } from 'next/navigation';
 import { Save, ImageIcon, AlertCircle, Calendar } from "lucide-react";
 import Image from "next/image";
 import RichTextEditor from "@/components/admin/berita/RichTextEditor";
-import { BERITA_STATUSES, normalizeBeritaStatus } from "@/lib/utils/berita-archive";
+import { DynamicCategoryCombobox } from "@/components/admin/shared/DynamicCategoryCombobox";
+import { BERITA_STATUSES, MAX_KATEGORI_LENGTH, normalizeBeritaStatus } from "@/lib/utils/berita-archive";
+import { sortKategoriItems, type MasterKategoriRecord } from "@/lib/utils/kategori";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 // Schema validation untuk form edit
@@ -33,6 +35,7 @@ const editNewsFormSchema = z.object({
     ringkasan: z.string().min(1, "Ringkasan wajib diisi").max(500, "Ringkasan maksimal 500 karakter"),
     isiLengkap: z.string().min(1, "Isi lengkap berita wajib diisi"),
     status: z.enum(BERITA_STATUSES),
+    kategori: z.string().max(MAX_KATEGORI_LENGTH, `Nama kategori maksimal ${MAX_KATEGORI_LENGTH} karakter`).optional(),
     tanggalTerbit: z.string().min(1, "Tanggal terbit wajib diisi"),
 });
 
@@ -47,11 +50,26 @@ type BeritaData = {
     image_url: string;
     status?: string;
     tanggal_terbit?: string;
+    kategori?: string | null;
 };
 
-export default function EditForm({ berita }: { berita: BeritaData }) {
+interface EditFormProps {
+    berita: BeritaData;
+    categories?: MasterKategoriRecord[];
+}
+
+export default function EditForm({ berita, categories }: EditFormProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [categoryList, setCategoryList] = useState<MasterKategoriRecord[] | undefined>(() =>
+        categories !== undefined ? sortKategoriItems(categories) : undefined
+    );
     const router = useRouter();
+
+    useEffect(() => {
+        if (categories !== undefined) {
+            setCategoryList(sortKategoriItems(categories));
+        }
+    }, [categories]);
 
     const form = useForm<EditNewsFormData>({
         resolver: zodResolver(editNewsFormSchema),
@@ -60,6 +78,7 @@ export default function EditForm({ berita }: { berita: BeritaData }) {
             ringkasan: berita.ringkasan,
             isiLengkap: berita.isi_lengkap,
             status: normalizeBeritaStatus(berita.status),
+            kategori: berita.kategori?.trim() || "",
             tanggalTerbit: berita.tanggal_terbit?.split('T')[0] || new Date().toISOString().split('T')[0],
         },
     });
@@ -74,6 +93,7 @@ export default function EditForm({ berita }: { berita: BeritaData }) {
                 isi_lengkap: data.isiLengkap,
                 status: data.status,
                 tanggal_terbit: data.tanggalTerbit,
+                kategori: data.kategori?.trim() || null,
             });
 
             if (!result.success) {
@@ -199,7 +219,7 @@ export default function EditForm({ berita }: { berita: BeritaData }) {
                                     )}
                                 />
 
-                                {/* Row untuk Status dan Tanggal */}
+                                {/* Row untuk Status, Tanggal, dan Kategori */}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                                     {/* Status */}
                                     <FormField
@@ -207,10 +227,19 @@ export default function EditForm({ berita }: { berita: BeritaData }) {
                                         name="status"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <FormLabel className="text-xs sm:text-sm font-semibold">Status *</FormLabel>
+                                                <FormLabel
+                                                    htmlFor="edit-berita-status"
+                                                    className="text-xs sm:text-sm font-semibold"
+                                                >
+                                                    Status *
+                                                </FormLabel>
                                                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                                                     <FormControl>
-                                                        <SelectTrigger className="h-10 text-base sm:h-9 sm:text-sm rounded-lg">
+                                                        <SelectTrigger
+                                                            id="edit-berita-status"
+                                                            aria-label="Status"
+                                                            className="h-10 text-sm sm:h-9 sm:text-xs rounded-lg"
+                                                        >
                                                             <SelectValue placeholder="Pilih status" />
                                                         </SelectTrigger>
                                                     </FormControl>
@@ -236,7 +265,7 @@ export default function EditForm({ berita }: { berita: BeritaData }) {
                                                     <div className="relative">
                                                         <Input 
                                                             type="date" 
-                                                            className="h-10 text-base sm:h-9 sm:text-sm rounded-lg pr-9" 
+                                                            className="h-10 text-sm sm:h-9 sm:text-xs rounded-lg pr-9" 
                                                             {...field} 
                                                         />
                                                         <Calendar className="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
@@ -247,6 +276,34 @@ export default function EditForm({ berita }: { berita: BeritaData }) {
                                         )}
                                     />
                                 </div>
+
+                                {/* Kategori */}
+                                <FormField
+                                    control={form.control}
+                                    name="kategori"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel
+                                                htmlFor="edit-berita-kategori"
+                                                className="text-xs sm:text-sm font-semibold"
+                                            >
+                                                Kategori
+                                            </FormLabel>
+                                            <DynamicCategoryCombobox
+                                                id="edit-berita-kategori"
+                                                modul="berita"
+                                                allowClear
+                                                placeholder="Pilih kategori berita (opsional)"
+                                                value={field.value || ''}
+                                                onChange={field.onChange}
+                                                categories={categoryList}
+                                                onCategoriesChange={setCategoryList}
+                                                disabled={isSubmitting}
+                                            />
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
 
                                 {/* Action Buttons: Unified Responsive Mobile & Desktop Action Bar */}
                                 <div className="flex flex-col-reverse sm:flex-row gap-3 pt-4 sm:pt-6 border-t border-border/60">

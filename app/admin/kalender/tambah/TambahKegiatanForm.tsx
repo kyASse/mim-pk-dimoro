@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,19 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Plus, Calendar, Clock, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
-import { categoryColors, availableCategories, getCategoryConfig, getCategoryBadgeClasses } from '@/lib/constants/calendar';
+import {
+    availableCategories,
+    getCategoryConfig,
+    getCategoryBadgeClasses,
+    resolveCalendarCategoryColorHex,
+} from '@/lib/constants/calendar';
+import { DynamicCategoryCombobox } from '@/components/admin/shared/DynamicCategoryCombobox';
+import {
+    isKategoriActive,
+    sortKategoriItems,
+    type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 import { createKegiatanAction } from '../actions';
 import { useRouter } from 'next/navigation';
 
@@ -38,9 +48,16 @@ function SubmitButton({ isMobile = false }: { isMobile?: boolean }) {
     );
 }
 
-export default function TambahKegiatanForm() {
+interface TambahKegiatanFormProps {
+    categories?: MasterKategoriRecord[];
+}
+
+export default function TambahKegiatanForm({ categories }: TambahKegiatanFormProps = {}) {
     const router = useRouter();
     const [state, formAction] = useActionState(createKegiatanAction, { success: false, message: "" });
+    const [categoryList, setCategoryList] = useState<MasterKategoriRecord[] | undefined>(() =>
+        categories !== undefined ? sortKategoriItems(categories) : undefined
+    );
 
     // Live preview states
     const [judul, setJudul] = useState('');
@@ -51,8 +68,20 @@ export default function TambahKegiatanForm() {
     const [tanggalBerakhir, setTanggalBerakhir] = useState('');
     const [waktu, setWaktu] = useState('');
     const [isAllDay, setIsAllDay] = useState(true);
-    const [selectedKategori, setSelectedKategori] = useState(availableCategories[0] || 'Libur Umum');
+    const [selectedKategori, setSelectedKategori] = useState(() => {
+        if (categories !== undefined) {
+            const firstActive = sortKategoriItems(categories.filter(isKategoriActive))[0];
+            return firstActive?.nama || availableCategories[0] || 'Libur Umum';
+        }
+        return availableCategories[0] || 'Libur Umum';
+    });
     const [deskripsi, setDeskripsi] = useState('');
+
+    useEffect(() => {
+        if (categories !== undefined) {
+            setCategoryList(sortKategoriItems(categories));
+        }
+    }, [categories]);
 
     useEffect(() => {
         if (state?.success) {
@@ -60,7 +89,16 @@ export default function TambahKegiatanForm() {
         }
     }, [state?.success, router]);
 
-    const activeCatConfig = getCategoryConfig(selectedKategori);
+    const quickCategoryNames = useMemo(() => {
+        if (categoryList !== undefined) {
+            return sortKategoriItems(categoryList.filter(isKategoriActive))
+                .slice(0, 6)
+                .map((item) => item.nama);
+        }
+        return availableCategories.slice(0, 6);
+    }, [categoryList]);
+
+    const activeCatConfig = getCategoryConfig(selectedKategori, categoryList);
 
     const formatPreviewDate = (dateStr: string) => {
         if (!dateStr) return '-';
@@ -119,37 +157,22 @@ export default function TambahKegiatanForm() {
                                 Kategori Kegiatan <span className="text-destructive">*</span>
                             </Label>
                             
-                            <Select 
-                                name="kategori" 
+                            <DynamicCategoryCombobox
+                                id="kategori-select"
+                                modul="kalender"
+                                name="kategori"
+                                showColorPicker
                                 value={selectedKategori}
-                                onValueChange={setSelectedKategori}
-                                required
-                            >
-                                <SelectTrigger id="kategori-select" className="h-10 text-base sm:h-9 sm:text-sm bg-background border-border/80 rounded-xl focus-visible:ring-primary shadow-2xs">
-                                    <SelectValue placeholder="Pilih kategori kegiatan" />
-                                </SelectTrigger>
-                                <SelectContent className="max-h-72">
-                                    {availableCategories.map(category => {
-                                        const config = getCategoryConfig(category);
-                                        return (
-                                            <SelectItem key={category} value={category} className="py-2.5">
-                                                <div className="flex items-center gap-2.5">
-                                                    <span 
-                                                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                                                        style={{ backgroundColor: config.dotColor }}
-                                                    />
-                                                    <span className="font-medium text-foreground">{category}</span>
-                                                </div>
-                                            </SelectItem>
-                                        );
-                                    })}
-                                </SelectContent>
-                            </Select>
+                                onChange={setSelectedKategori}
+                                categories={categoryList}
+                                onCategoriesChange={setCategoryList}
+                                placeholder="Pilih kategori kegiatan"
+                            />
 
                             {/* Quick Category Pills */}
                             <div className="pt-1.5 flex flex-wrap gap-1.5">
-                                {availableCategories.slice(0, 6).map((cat) => {
-                                    const cfg = getCategoryConfig(cat);
+                                {quickCategoryNames.map((cat) => {
+                                    const cfg = getCategoryConfig(cat, categoryList);
                                     const isSelected = selectedKategori === cat;
                                     return (
                                         <button
@@ -283,7 +306,7 @@ export default function TambahKegiatanForm() {
                     <input 
                         type="hidden" 
                         name="warna" 
-                        value={categoryColors[selectedKategori] || '#3b82f6'} 
+                        value={resolveCalendarCategoryColorHex(selectedKategori, categoryList)} 
                     />
 
                     {/* Desktop Submit Button Strip */}
@@ -339,7 +362,8 @@ export default function TambahKegiatanForm() {
                                     <Badge
                                         variant="outline"
                                         className={`text-[11px] px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1.5 border mb-1.5 ${getCategoryBadgeClasses(
-                                            selectedKategori
+                                            selectedKategori,
+                                            categoryList
                                         )}`}
                                     >
                                         <span 

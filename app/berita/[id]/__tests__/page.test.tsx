@@ -64,9 +64,33 @@ describe("Public Berita Detail Page (app/berita/[id]/page.tsx)", () => {
     penulis_id: "penulis-1",
   };
 
+  const mockCategories = [
+    {
+      id: "cat-1",
+      modul: "berita",
+      nama: "Prestasi",
+      slug: "prestasi",
+      warna: "#9333ea",
+      color_token: "purple",
+      urutan: 1,
+      is_active: true,
+    },
+    {
+      id: "cat-2",
+      modul: "berita",
+      nama: "Arsip Kegiatan",
+      slug: "arsip-kegiatan",
+      warna: "#0d9488",
+      color_token: "teal",
+      urutan: 2,
+      is_active: false,
+    },
+  ];
+
   const setupMockSupabase = (
     beritaData: Record<string, unknown> | null,
-    penulisData: Record<string, unknown> = { id: "penulis-1", role: "admin" }
+    penulisData: Record<string, unknown> = { id: "penulis-1", role: "admin" },
+    categoriesData: Array<Record<string, unknown>> = mockCategories
   ) => {
     const mockIn = vi.fn().mockReturnValue({
       single: vi.fn().mockResolvedValue({
@@ -94,6 +118,16 @@ describe("Public Berita Detail Page (app/berita/[id]/page.tsx)", () => {
                   data: penulisData,
                   error: null,
                 }),
+              }),
+            }),
+          };
+        }
+        if (table === "master_kategori") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: categoriesData,
+                error: null,
               }),
             }),
           };
@@ -167,6 +201,44 @@ describe("Public Berita Detail Page (app/berita/[id]/page.tsx)", () => {
     expect(proseContainer).not.toBeNull();
     expect(proseContainer?.className).toContain("dark:prose-invert");
     expect(proseContainer?.className).toContain("prose-emerald");
+  });
+
+  it("renders clickable category badge linking to published filter when kategori is set", async () => {
+    const mockSupabase = setupMockSupabase({ ...mockBeritaHtml, kategori: "Prestasi" });
+
+    const params = Promise.resolve({ id: "123" });
+    const jsx = await BeritaDetailPage({ params });
+    render(jsx);
+
+    expect(mockSupabase.from).toHaveBeenCalledWith("master_kategori");
+    const categoryLink = screen.getByRole("link", { name: "Prestasi" });
+    expect(categoryLink.getAttribute("href")).toBe("/berita?kategori=Prestasi");
+    expect(categoryLink.innerHTML).toContain("bg-purple-50");
+  });
+
+  it("renders clickable category badge linking to arsip tab filter when archived article has kategori", async () => {
+    setupMockSupabase({ ...mockBeritaArchived, kategori: "Arsip Kegiatan" });
+
+    const params = Promise.resolve({ id: "125" });
+    const jsx = await BeritaDetailPage({ params });
+    render(jsx);
+
+    const categoryLink = screen.getByRole("link", { name: "Arsip Kegiatan" });
+    expect(categoryLink.getAttribute("href")).toBe(
+      "/berita?tab=arsip&kategori=Arsip+Kegiatan"
+    );
+    expect(categoryLink.innerHTML).toContain("bg-teal-50");
+  });
+
+  it("renders cleanly without category link when kategori is null", async () => {
+    setupMockSupabase({ ...mockBeritaHtml, kategori: null });
+
+    const params = Promise.resolve({ id: "123" });
+    const jsx = await BeritaDetailPage({ params });
+    render(jsx);
+
+    expect(screen.queryByRole("link", { name: "Prestasi" })).toBeNull();
+    expect(screen.getByText("Prestasi Robotik Santri MIM PK Dimoro")).toBeDefined();
   });
 
   it("calls notFound() when berita is not found", async () => {

@@ -20,6 +20,13 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Table,
   TableBody,
   TableCell,
@@ -36,11 +43,17 @@ import {
   normalizeBeritaStatus,
   type BeritaStatus,
 } from '@/lib/utils/berita-archive';
+import {
+  getKategoriBadgeClasses,
+  mergeKategoriTabs,
+  type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 
 export type { BeritaItem };
 
 interface BeritaTableProps {
   berita: BeritaItem[];
+  categories?: MasterKategoriRecord[];
 }
 
 type StatusFilter = 'ALL' | BeritaStatus;
@@ -52,9 +65,24 @@ const BADGE_CLASSES: Record<BeritaStatus, string> = {
   arsip: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
 };
 
-export default function BeritaTable({ berita }: BeritaTableProps) {
+export default function BeritaTable({ berita, categories }: BeritaTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [kategoriFilter, setKategoriFilter] = useState<string>('ALL');
+
+  const hasUncategorized = useMemo(
+    () => berita.some((item) => !item.kategori?.trim()),
+    [berita]
+  );
+
+  const categoryOptions = useMemo(
+    () => mergeKategoriTabs(categories ?? [], berita.map((item) => item.kategori)),
+    [categories, berita]
+  );
+
+  const hasActiveFilter = Boolean(
+    searchQuery || statusFilter !== 'ALL' || kategoriFilter !== 'ALL'
+  );
 
   const stats = useMemo(() => {
     const total = berita.length;
@@ -79,16 +107,26 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
         return false;
       }
 
+      const trimmedKategori = item.kategori?.trim() ?? '';
+      if (kategoriFilter === 'NONE') {
+        if (trimmedKategori) return false;
+      } else if (kategoriFilter !== 'ALL') {
+        if (trimmedKategori.toLowerCase() !== kategoriFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const matchesTitle = item.judul?.toLowerCase().includes(query);
         const matchesSummary = item.ringkasan?.toLowerCase().includes(query);
-        if (!matchesTitle && !matchesSummary) return false;
+        const matchesKategori = trimmedKategori.toLowerCase().includes(query);
+        if (!matchesTitle && !matchesSummary && !matchesKategori) return false;
       }
 
       return true;
     });
-  }, [berita, statusFilter, searchQuery]);
+  }, [berita, statusFilter, kategoriFilter, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -261,24 +299,46 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
           </Button>
         </div>
 
-        {/* Live Search Input */}
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari berita berdasarkan judul..."
-            className="h-10 sm:h-9 pl-9 pr-8 text-sm sm:text-xs rounded-xl bg-card border-border/80 focus-visible:ring-primary/20"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full"
-              aria-label="Bersihkan pencarian"
+        {/* Category Filter & Live Search Input */}
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto sm:items-center">
+          <Select value={kategoriFilter} onValueChange={setKategoriFilter}>
+            <SelectTrigger
+              aria-label="Filter kategori"
+              className="h-10 text-sm sm:h-9 sm:text-xs w-full sm:w-44 rounded-xl bg-card border-border/80"
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+              <SelectValue placeholder="Semua Kategori" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Semua Kategori</SelectItem>
+              {categoryOptions.map((catName) => (
+                <SelectItem key={catName} value={catName}>
+                  {catName}
+                </SelectItem>
+              ))}
+              {hasUncategorized && (
+                <SelectItem value="NONE">Tanpa Kategori</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari berita berdasarkan judul atau kategori..."
+              className="h-10 sm:h-9 pl-9 pr-8 text-sm sm:text-xs rounded-xl bg-card border-border/80 focus-visible:ring-primary/20"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full"
+                aria-label="Bersihkan pencarian"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -305,6 +365,7 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
               <TableBody className="divide-y divide-border/60">
                 {filteredBerita.map((item, index) => {
                   const normalizedStatus = normalizeBeritaStatus(item.status);
+                  const trimmedKategori = item.kategori?.trim() ?? '';
                   const formattedDate = new Date(item.tanggal_terbit).toLocaleDateString(
                     'id-ID',
                     {
@@ -338,10 +399,23 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
                         </div>
                       </TableCell>
                       <TableCell className="py-3">
-                        <div className="space-y-0.5">
-                          <p className="font-semibold text-sm text-foreground line-clamp-1 hover:text-primary transition-colors">
-                            <Link href={`/admin/berita/edit/${item.id}`}>{item.judul}</Link>
-                          </p>
+                        <div className="space-y-1">
+                          <div className="flex items-center flex-wrap gap-2 min-w-0">
+                            <p className="font-semibold text-sm text-foreground line-clamp-1 hover:text-primary transition-colors">
+                              <Link href={`/admin/berita/edit/${item.id}`}>{item.judul}</Link>
+                            </p>
+                            {trimmedKategori && (
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  'text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0',
+                                  getKategoriBadgeClasses(trimmedKategori, categories)
+                                )}
+                              >
+                                {trimmedKategori}
+                              </Badge>
+                            )}
+                          </div>
                           {item.ringkasan && (
                             <p className="text-xs text-muted-foreground line-clamp-1">
                               {item.ringkasan}
@@ -405,7 +479,12 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
           {/* Mobile Cards List View */}
           <div className="block md:hidden space-y-3">
             {filteredBerita.map((item, index) => (
-              <BeritaMobileCard key={item.id} item={item} index={index} />
+              <BeritaMobileCard
+                key={item.id}
+                item={item}
+                index={index}
+                categories={categories}
+              />
             ))}
           </div>
         </>
@@ -419,18 +498,19 @@ export default function BeritaTable({ berita }: BeritaTableProps) {
             <div className="space-y-1">
               <h3 className="font-semibold text-base text-foreground">Belum Ada Berita</h3>
               <p className="text-xs text-muted-foreground max-w-sm">
-                {searchQuery || statusFilter !== 'ALL'
+                {hasActiveFilter
                   ? 'Tidak ada artikel berita yang cocok dengan kriteria filter atau pencarian Anda.'
                   : 'Mulai publikasikan artikel informasi dan kegiatan sekolah untuk pembaca website.'}
               </p>
             </div>
-            {searchQuery || statusFilter !== 'ALL' ? (
+            {hasActiveFilter ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   setSearchQuery('');
                   setStatusFilter('ALL');
+                  setKategoriFilter('ALL');
                 }}
                 className="mt-2 text-xs h-9 rounded-xl"
               >

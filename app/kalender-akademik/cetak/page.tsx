@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
+import { getCategoriesByModul } from '@/lib/services/kategori';
 import { SCHOOL_NAME } from '@/lib/school-config';
 import {
   type AcademicCalendarEventLike,
@@ -39,10 +40,13 @@ export default async function CetakKalenderPage({
   const autoPrint = resolvedSearchParams?.autoprint === '1';
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('kalender_akademik')
-    .select('*')
-    .order('tanggal', { ascending: true });
+  const [{ data, error }, masterCategories] = await Promise.all([
+    supabase
+      .from('kalender_akademik')
+      .select('*')
+      .order('tanggal', { ascending: true }),
+    getCategoriesByModul('kalender', { includeInactive: true }),
+  ]);
 
   if (error) {
     console.error('Error fetching kalender akademik for print:', error);
@@ -64,7 +68,11 @@ export default async function CetakKalenderPage({
         from={resolvedSearchParams?.from}
         autoPrint={autoPrint}
       />
-      <KalenderPrintView academicYear={academicYear} events={yearEvents} />
+      <KalenderPrintView
+        academicYear={academicYear}
+        events={yearEvents}
+        categories={masterCategories}
+      />
     </div>
   );
 }
