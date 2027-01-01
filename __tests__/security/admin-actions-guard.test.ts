@@ -214,4 +214,95 @@ describe('Security Actions: Admin Server Actions Guard Verification', () => {
     expect(unauthDeleteRes.message).toContain('UNAUTHORIZED');
     expect(mockRequireAdmin).toHaveBeenLastCalledWith(KATEGORI_ALLOWED_ROLES);
   });
+
+  it('siswa bulk import actions should reject unauthorized/non-manager roles and require SISWA_IMPORT_ALLOWED_ROLES', async () => {
+    const { SISWA_IMPORT_ALLOWED_ROLES } = await import('@/lib/validations/siswa');
+    const {
+      dryRunImportSiswaAction,
+      prepareImportRombelsAction,
+      commitImportSiswaBatchAction,
+    } = await import('@/app/admin/siswa/import-actions');
+
+    expect(SISWA_IMPORT_ALLOWED_ROLES).toEqual(['super_admin', 'admin', 'admin_tu']);
+    const disallowedRoles = [
+      'guru_mapel',
+      'wali_kelas',
+      'bendahara',
+      'kepala_madrasah',
+      'orang_tua',
+    ] as const;
+    for (const disallowedRole of disallowedRoles) {
+      expect(SISWA_IMPORT_ALLOWED_ROLES).not.toContain(disallowedRole);
+    }
+
+    const mockRequireAdmin = guardModule.requireAdminSession as unknown as ReturnType<typeof vi.fn>;
+
+    for (const disallowedRole of disallowedRoles) {
+      mockRequireAdmin.mockRejectedValue(
+        new Error(
+          `FORBIDDEN: Role '${disallowedRole}' does not possess required administrative privileges`,
+        ),
+      );
+
+      const dryRes = await dryRunImportSiswaAction({
+        tahunAjaran: '2026/2027',
+        rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Ahmad' } }],
+      });
+      expect(dryRes.success).toBe(false);
+      expect(dryRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+
+      const prepRes = await prepareImportRombelsAction({
+        tahunAjaran: '2026/2027',
+        rombelsToCreate: [{ rawName: 'Kelas 1C', nama: 'Kelas 1C', tingkat: 1 }],
+      });
+      expect(prepRes.success).toBe(false);
+      expect(prepRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+
+      const commitRes = await commitImportSiswaBatchAction({
+        tahunAjaran: '2026/2027',
+        duplicateStrategy: 'skip',
+        importSessionId: 'sess-sec-1',
+        chunkIndex: 1,
+        totalChunks: 1,
+        rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Ahmad' } }],
+      });
+      expect(commitRes.success).toBe(false);
+      expect(commitRes.message).toContain('FORBIDDEN');
+      expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+    }
+
+    mockRequireAdmin.mockRejectedValue(
+      new Error('UNAUTHORIZED: Session invalid or expired'),
+    );
+
+    const unauthDryRes = await dryRunImportSiswaAction({
+      tahunAjaran: '2026/2027',
+      rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Ahmad' } }],
+    });
+    expect(unauthDryRes.success).toBe(false);
+    expect(unauthDryRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+
+    const unauthPrepRes = await prepareImportRombelsAction({
+      tahunAjaran: '2026/2027',
+      rombelsToCreate: [{ rawName: 'Kelas 1C', nama: 'Kelas 1C', tingkat: 1 }],
+    });
+    expect(unauthPrepRes.success).toBe(false);
+    expect(unauthPrepRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+
+    const unauthCommitRes = await commitImportSiswaBatchAction({
+      tahunAjaran: '2026/2027',
+      duplicateStrategy: 'skip',
+      importSessionId: 'sess-sec-unauth',
+      chunkIndex: 1,
+      totalChunks: 1,
+      rows: [{ rowNumber: 2, raw: { nama_lengkap: 'Ahmad' } }],
+    });
+    expect(unauthCommitRes.success).toBe(false);
+    expect(unauthCommitRes.message).toContain('UNAUTHORIZED');
+    expect(mockRequireAdmin).toHaveBeenLastCalledWith(SISWA_IMPORT_ALLOWED_ROLES);
+  });
 });
