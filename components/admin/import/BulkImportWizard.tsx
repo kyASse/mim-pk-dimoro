@@ -46,6 +46,10 @@ export interface BulkImportWizardProps<TRow, TMeta = Record<string, unknown>> {
   onBeforeCommit?: (
     dryRun: DryRunResponse<TRow, TMeta>
   ) => Promise<{ success: boolean; message?: string }>;
+  /**
+   * Dipanggil berurutan untuk setiap chunk baris valid/duplikat.
+   * `chunkIndex` bersifat **1-based (`1..totalChunks`)**.
+   */
   onCommitChunk: (payload: {
     duplicateStrategy: DuplicateStrategy;
     importSessionId: string;
@@ -396,7 +400,7 @@ export default function BulkImportWizard<TRow, TMeta = Record<string, unknown>>(
         const response = await onCommitChunk({
           duplicateStrategy,
           importSessionId,
-          chunkIndex,
+          chunkIndex: chunkIndex + 1,
           totalChunks: chunks.length,
           rows: chunkRows,
         });
