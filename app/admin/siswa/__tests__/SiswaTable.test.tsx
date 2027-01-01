@@ -20,6 +20,8 @@ beforeAll(() => {
 vi.mock('@/app/admin/siswa/actions', () => ({
   assignSiswaRombelAction: vi.fn(() => Promise.resolve({ success: true })),
   deleteSiswaAction: vi.fn(() => Promise.resolve({ success: true })),
+  createSiswaAction: vi.fn(() => Promise.resolve({ success: true })),
+  updateSiswaAction: vi.fn(() => Promise.resolve({ success: true })),
   searchParentProfilesAction: vi.fn(() => Promise.resolve({ success: true, data: [] })),
   linkExistingParentAccountAction: vi.fn(() => Promise.resolve({ success: true })),
   unlinkParentAccountAction: vi.fn(() => Promise.resolve({ success: true })),
@@ -70,7 +72,7 @@ describe('SiswaTable Component', () => {
   it('filters students by search input', () => {
     render(<SiswaTable siswaList={mockSiswaList} rombels={mockRombels} />);
 
-    const searchInput = screen.getByPlaceholderText(/cari nama siswa atau nama\/email wali/i);
+    const searchInput = screen.getByPlaceholderText(/cari nama siswa, nisn\/nik, atau nama\/email wali/i);
     fireEvent.change(searchInput, { target: { value: 'Fatimah' } });
 
     expect(screen.getAllByText('Fatimah Zahra').length).toBeGreaterThanOrEqual(1);
@@ -246,5 +248,129 @@ describe('SiswaTable Component', () => {
     expect(screen.getAllByText('Fatimah Zahra').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Abdullah Al-Ghazi').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Zaid Arsip').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('displays NISN, L/P code, and status badge (defaulting to Aktif when null)', () => {
+    const siswaWithEmis = [
+      {
+        id: 'siswa-emis-1',
+        nama_lengkap: 'Fatimah Zahra',
+        nisn: '0123456789',
+        jenis_kelamin: 'P' as const,
+        status_siswa: 'lulus' as const,
+        kelompok: 'Kelas 1A',
+        rombel_id: 'rombel-1a',
+      },
+      {
+        id: 'siswa-emis-2',
+        nama_lengkap: 'Abdullah Al-Ghazi',
+        nisn: null,
+        jenis_kelamin: 'L' as const,
+        status_siswa: null,
+        kelompok: 'Kelas 3A',
+        rombel_id: 'rombel-3a',
+      },
+    ];
+
+    render(<SiswaTable siswaList={siswaWithEmis} rombels={mockRombels} />);
+
+    const table = screen.getByRole('table');
+    const fatimahRow = within(table).getByText('Fatimah Zahra').closest('tr')!;
+    expect(within(fatimahRow).getByText(/0123456789/)).toBeDefined();
+    expect(within(fatimahRow).getByText('P')).toBeDefined();
+    expect(within(fatimahRow).getByText('Lulus')).toBeDefined();
+
+    const abdullahRow = within(table).getByText('Abdullah Al-Ghazi').closest('tr')!;
+    expect(within(abdullahRow).getByText('L')).toBeDefined();
+    expect(within(abdullahRow).getByText('Aktif')).toBeDefined();
+  });
+
+  it('filters students by status_siswa (aktif, lulus, mutasi, nonaktif)', () => {
+    const siswaStatuses = [
+      { id: 's-1', nama_lengkap: 'Siswa Aktif', status_siswa: 'aktif' as const, rombel_id: 'rombel-1a' },
+      { id: 's-2', nama_lengkap: 'Siswa Lulus', status_siswa: 'lulus' as const, rombel_id: 'rombel-1a' },
+      { id: 's-3', nama_lengkap: 'Siswa Mutasi', status_siswa: 'mutasi' as const, rombel_id: 'rombel-1a' },
+      { id: 's-4', nama_lengkap: 'Siswa Nonaktif', status_siswa: 'nonaktif' as const, rombel_id: 'rombel-1a' },
+      { id: 's-5', nama_lengkap: 'Siswa Default', status_siswa: null, rombel_id: 'rombel-1a' },
+    ];
+
+    render(<SiswaTable siswaList={siswaStatuses} rombels={mockRombels} />);
+
+    const statusFilter = screen.getByRole('combobox', { name: /filter status siswa/i });
+
+    fireEvent.click(statusFilter);
+    fireEvent.click(screen.getByRole('option', { name: 'Lulus' }));
+    expect(screen.getAllByText('Siswa Lulus').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Siswa Aktif')).toBeNull();
+    expect(screen.queryByText('Siswa Default')).toBeNull();
+
+    fireEvent.click(statusFilter);
+    fireEvent.click(screen.getByRole('option', { name: 'Mutasi' }));
+    expect(screen.getAllByText('Siswa Mutasi').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Siswa Lulus')).toBeNull();
+
+    fireEvent.click(statusFilter);
+    fireEvent.click(screen.getByRole('option', { name: 'Aktif' }));
+    expect(screen.getAllByText('Siswa Aktif').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Siswa Default').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Siswa Mutasi')).toBeNull();
+  });
+
+  it('searches by nisn, nik, nis_lokal, nama_ayah, and nama_ibu', () => {
+    const siswaExtended = [
+      {
+        id: 's-a',
+        nama_lengkap: 'Siswa A',
+        nisn: '0011223344',
+        nik: '3309011201180001',
+        nis_lokal: 'LOK-777',
+        nama_ayah: 'Ayah Unik',
+        nama_ibu: 'Ibu Spesial',
+        rombel_id: 'rombel-1a',
+      },
+      {
+        id: 's-b',
+        nama_lengkap: 'Siswa B',
+        nisn: '9988776655',
+        nik: '3309011201189999',
+        nis_lokal: 'LOK-888',
+        nama_ayah: 'Ayah Lain',
+        nama_ibu: 'Ibu Lain',
+        rombel_id: 'rombel-1a',
+      },
+    ];
+
+    render(<SiswaTable siswaList={siswaExtended} rombels={mockRombels} />);
+    const searchInput = screen.getByPlaceholderText(/cari nama siswa/i);
+
+    for (const query of ['0011223344', '3309011201180001', 'lok-777', 'ayah unik', 'ibu spesial']) {
+      fireEvent.change(searchInput, { target: { value: query } });
+      expect(screen.getAllByText('Siswa A').length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryByText('Siswa B')).toBeNull();
+    }
+  });
+
+  it('opens SiswaFormDialog in edit mode when Edit Biodata button is clicked', async () => {
+    const siswaWithEmis = [
+      {
+        id: 'siswa-edit-1',
+        nama_lengkap: 'Fatimah Zahra',
+        nisn: '0123456789',
+        jenis_kelamin: 'P' as const,
+        status_siswa: 'aktif' as const,
+        kelompok: 'Kelas 1A',
+        rombel_id: 'rombel-1a',
+      },
+    ];
+
+    render(<SiswaTable siswaList={siswaWithEmis} rombels={mockRombels} />);
+
+    const table = screen.getByRole('table');
+    const editBtn = within(table).getByRole('button', { name: /edit biodata fatimah zahra/i });
+    fireEvent.click(editBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect((within(dialog).getByLabelText(/nama lengkap/i) as HTMLInputElement).value).toBe('Fatimah Zahra');
+    expect((within(dialog).getByLabelText(/^nisn/i) as HTMLInputElement).value).toBe('0123456789');
   });
 });

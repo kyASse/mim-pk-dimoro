@@ -50,6 +50,12 @@ vi.mock('@/app/admin/siswa/actions', () => ({
   importSiswaFromPendaftarAction: vi.fn(() => Promise.resolve({ success: true })),
 }));
 
+vi.mock('@/app/admin/siswa/import-actions', () => ({
+  dryRunImportSiswaAction: vi.fn(() => Promise.resolve({ success: true })),
+  prepareImportRombelsAction: vi.fn(() => Promise.resolve({ success: true, resolvedMap: {} })),
+  commitImportSiswaBatchAction: vi.fn(() => Promise.resolve({ success: true })),
+}));
+
 const mockSiswaList = [
   {
     id: 'siswa-1',
@@ -168,7 +174,7 @@ describe('KelolaSiswaClient Integration View', () => {
     fireEvent.click(screen.getByRole('button', { name: /tambah siswa baru/i }));
 
     const dialog = await screen.findByRole('dialog');
-    const rombelSelect = within(dialog).getByRole('combobox');
+    const rombelSelect = within(dialog).getByRole('combobox', { name: /rombel/i });
     fireEvent.click(rombelSelect);
 
     expect(screen.getByRole('option', { name: /Kelas 1A/i })).toBeDefined();
@@ -208,6 +214,28 @@ describe('KelolaSiswaClient Integration View', () => {
     expect(screen.getByRole('option', { name: /Kelas 1A/i })).toBeDefined();
     expect(screen.getByRole('option', { name: /Kelas 3A/i })).toBeDefined();
     expect(screen.queryByRole('option', { name: /Kelas 1 Lama/i })).toBeNull();
+  });
+
+  it('switches to Import Excel / EMIS tab when Import EMIS shortcut button is clicked', async () => {
+    render(
+      <KelolaSiswaClient
+        siswaList={mockSiswaList}
+        rombels={mockRombels}
+        acceptedApplicants={mockAcceptedApplicants}
+      />
+    );
+
+    const emisTab = screen.getByRole('tab', { name: /Import Excel \/ EMIS/i });
+    expect(emisTab.className).toContain('shrink-0');
+    expect(emisTab.className).toContain('whitespace-nowrap');
+    expect(emisTab.className).toContain('min-w-max');
+    expect(emisTab.className).toContain('px-4');
+
+    const shortcutBtn = screen.getByRole('button', { name: /Import EMIS/i });
+    fireEvent.click(shortcutBtn);
+
+    expect(emisTab.getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText(/Tahun Ajaran Import/i)).toBeDefined();
   });
 });
 

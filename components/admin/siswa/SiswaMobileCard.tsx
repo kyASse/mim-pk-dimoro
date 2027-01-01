@@ -6,7 +6,8 @@ import {
   UserCheck, 
   UserX, 
   Trash2, 
-  Link as LinkIcon 
+  Link as LinkIcon,
+  Pencil
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import type { StatusSiswa } from "@/lib/validations/siswa";
 import {
   formatRombelOptionLabel,
   hasMultipleTahunAjaran,
@@ -37,12 +39,43 @@ import {
   sortRombels,
   type RombelOption,
 } from "@/lib/utils/rombel";
-import { SiswaItem } from "./SiswaTable";
+import type { SiswaItem } from "./SiswaTable";
+
+export const STATUS_SISWA_BADGE_MAP: Record<
+  StatusSiswa,
+  { label: string; className: string }
+> = {
+  aktif: {
+    label: "Aktif",
+    className:
+      "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30",
+  },
+  lulus: {
+    label: "Lulus",
+    className:
+      "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30",
+  },
+  mutasi: {
+    label: "Mutasi",
+    className:
+      "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30",
+  },
+  nonaktif: {
+    label: "Nonaktif",
+    className:
+      "bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/30",
+  },
+};
+
+export function getStatusSiswaBadge(status: StatusSiswa | null | undefined) {
+  return STATUS_SISWA_BADGE_MAP[status ?? "aktif"] ?? STATUS_SISWA_BADGE_MAP.aktif;
+}
 
 interface SiswaMobileCardProps {
   siswa: SiswaItem;
   rombels: RombelOption[];
   onOpenLinkModal: (siswa: SiswaItem) => void;
+  onEditBiodata?: (siswa: SiswaItem) => void;
   onRombelChange: (siswaId: string, rombelId: string) => void;
   onDelete: (siswaId: string, nama: string) => void;
   isPending: boolean;
@@ -52,6 +85,7 @@ export default function SiswaMobileCard({
   siswa,
   rombels,
   onOpenLinkModal,
+  onEditBiodata,
   onRombelChange,
   onDelete,
   isPending,
@@ -73,9 +107,10 @@ export default function SiswaMobileCard({
       : undefined;
   const archivedAssignedRombel =
     matchedRombel && !isRombelActive(matchedRombel) ? matchedRombel : null;
+  const statusBadge = getStatusSiswaBadge(siswa.status_siswa);
 
   return (
-    <Card className="border-border shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+    <Card className="bg-card border-border shadow-sm hover:shadow-md transition-shadow overflow-hidden">
       <CardContent className="p-4 space-y-3.5">
         {/* Header: Avatar, Name, DOB, Delete */}
         <div className="flex items-start justify-between gap-3">
@@ -83,10 +118,28 @@ export default function SiswaMobileCard({
             <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-sm shrink-0">
               {initials}
             </div>
-            <div className="min-w-0">
-              <h3 className="font-semibold text-foreground text-sm truncate">
-                {siswa.nama_lengkap}
-              </h3>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h3 className="font-semibold text-foreground text-sm truncate">
+                  {siswa.nama_lengkap}
+                </h3>
+                {siswa.jenis_kelamin ? (
+                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+                    {siswa.jenis_kelamin}
+                  </span>
+                ) : null}
+                <Badge
+                  variant="outline"
+                  className={`${statusBadge.className} text-[10px] px-1.5 py-0 font-medium`}
+                >
+                  {statusBadge.label}
+                </Badge>
+              </div>
+              {siswa.nisn ? (
+                <p className="text-[11px] font-mono text-muted-foreground">
+                  NISN: {siswa.nisn}
+                </p>
+              ) : null}
               {siswa.tanggal_lahir && (
                 <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                   <Calendar className="h-3 w-3 shrink-0" />
@@ -106,17 +159,17 @@ export default function SiswaMobileCard({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-9 w-9 p-0 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                className="h-9 w-9 p-0 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 shrink-0"
                 title="Hapus Siswa"
                 aria-label={`Hapus Siswa ${siswa.nama_lengkap}`}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent className="max-w-[90vw] sm:max-w-md rounded-2xl">
+            <AlertDialogContent className="max-w-[90vw] sm:max-w-md rounded-2xl bg-card border-border">
               <AlertDialogHeader>
                 <AlertDialogTitle>Hapus Data Siswa</AlertDialogTitle>
-                <AlertDialogDescription className="text-xs">
+                <AlertDialogDescription className="text-xs text-muted-foreground">
                   Apakah Anda yakin ingin menghapus data siswa{" "}
                   <strong>{siswa.nama_lengkap}</strong>? Tindakan ini tidak dapat dibatalkan.
                 </AlertDialogDescription>
@@ -202,13 +255,27 @@ export default function SiswaMobileCard({
           </div>
         </div>
 
-        {/* Action Button: Full-width for thumb zone reach */}
-        <div className="pt-1">
+        {/* Action Buttons: Full-width for thumb zone reach */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+          {onEditBiodata ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onEditBiodata(siswa)}
+              className="w-full h-10 text-sm gap-2 font-medium border-border hover:bg-muted/60"
+              aria-label={`Edit Biodata ${siswa.nama_lengkap}`}
+            >
+              <Pencil className="h-4 w-4 text-primary shrink-0" />
+              Edit Biodata
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenLinkModal(siswa)}
-            className="w-full h-10 text-sm gap-2 font-medium border-border hover:bg-muted/60"
+            className={`w-full h-10 text-sm gap-2 font-medium border-border hover:bg-muted/60 ${
+              onEditBiodata ? "" : "sm:col-span-2"
+            }`}
             aria-label={`Kelola Akun Wali ${siswa.nama_lengkap}`}
           >
             <LinkIcon className="h-4 w-4 text-primary shrink-0" />
