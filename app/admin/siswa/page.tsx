@@ -9,6 +9,7 @@ import {
   sortRombels,
   type RombelRecord,
 } from "@/lib/utils/rombel";
+import type { StatusSiswa } from "@/lib/validations/siswa";
 
 interface RawParentProfile {
   id: string;
@@ -31,12 +32,34 @@ interface RawSiswaRow {
   rombel_id: string | null;
   profile_orang_tua_id: string | null;
   pendaftar_asli_id: string | null;
+  nisn: string | null;
+  nik: string | null;
+  nis_lokal: string | null;
+  jenis_kelamin: "L" | "P" | null;
+  tempat_lahir: string | null;
+  nama_ayah: string | null;
+  nama_ibu: string | null;
+  nomor_telepon_ortu: string | null;
+  alamat: string | null;
+  status_siswa: StatusSiswa | null;
+  tahun_masuk: number | null;
   parentProfile: RawParentProfile | RawParentProfile[] | null;
   rombel: RawSiswaRombel | RawSiswaRombel[] | null;
 }
 
 interface SiswaPageItem extends SiswaItem {
   pendaftar_asli_id: string | null;
+  nisn: string | null;
+  nik: string | null;
+  nis_lokal: string | null;
+  jenis_kelamin: "L" | "P" | null;
+  tempat_lahir: string | null;
+  nama_ayah: string | null;
+  nama_ibu: string | null;
+  nomor_telepon_ortu: string | null;
+  alamat: string | null;
+  status_siswa: StatusSiswa;
+  tahun_masuk: number | null;
 }
 
 interface RawRombelRow {
@@ -89,6 +112,17 @@ export default async function KelolaSiswaPage() {
       rombel_id, 
       profile_orang_tua_id, 
       pendaftar_asli_id,
+      nisn,
+      nik,
+      nis_lokal,
+      jenis_kelamin,
+      tempat_lahir,
+      nama_ayah,
+      nama_ibu,
+      nomor_telepon_ortu,
+      alamat,
+      status_siswa,
+      tahun_masuk,
       parentProfile:profiles!profile_orang_tua_id(id, nama_lengkap, email),
       rombel:rombel(id, nama, tingkat, wali_kelas_nama)
     `
@@ -107,6 +141,17 @@ export default async function KelolaSiswaPage() {
     rombel_id: s.rombel_id,
     profile_orang_tua_id: s.profile_orang_tua_id,
     pendaftar_asli_id: s.pendaftar_asli_id,
+    nisn: s.nisn ?? null,
+    nik: s.nik ?? null,
+    nis_lokal: s.nis_lokal ?? null,
+    jenis_kelamin: s.jenis_kelamin ?? null,
+    tempat_lahir: s.tempat_lahir ?? null,
+    nama_ayah: s.nama_ayah ?? null,
+    nama_ibu: s.nama_ibu ?? null,
+    nomor_telepon_ortu: s.nomor_telepon_ortu ?? null,
+    alamat: s.alamat ?? null,
+    status_siswa: s.status_siswa ?? "aktif",
+    tahun_masuk: s.tahun_masuk ?? null,
     parentProfile: Array.isArray(s.parentProfile)
       ? s.parentProfile[0] || null
       : s.parentProfile || null,

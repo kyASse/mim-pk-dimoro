@@ -17,6 +17,7 @@ import {
   User,
   FileSpreadsheet,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,7 @@ export default function PendaftarTable({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkStatusOpen, setIsBulkStatusOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [whatsAppRecipients, setWhatsAppRecipients] = useState<
     WhatsAppRecipient[]
   >([]);
@@ -245,9 +247,20 @@ export default function PendaftarTable({
   };
 
   // Export to Excel EMIS 4.0 & Dapodik
-  const handleExportExcel = () => {
-    if (filteredPendaftar.length === 0) return;
-    exportToExcelEmisDapodik(filteredPendaftar, regIdMap);
+  const handleExportExcel = async () => {
+    if (filteredPendaftar.length === 0 || isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const ok = await exportToExcelEmisDapodik(filteredPendaftar, regIdMap);
+      if (ok) {
+        toast.success("Data PPDB berhasil diunduh (.xlsx)");
+      }
+    } catch (error) {
+      console.error("Gagal mengekspor Excel PPDB:", error);
+      toast.error("Gagal mengekspor file Excel. Silakan coba lagi.");
+    } finally {
+      setIsExportingExcel(false);
+    }
   };
 
   // Export to CSV
@@ -508,7 +521,7 @@ export default function PendaftarTable({
                   variant="outline"
                   size="sm"
                   onClick={handleExportExcel}
-                  disabled={filteredPendaftar.length === 0}
+                  disabled={filteredPendaftar.length === 0 || isExportingExcel}
                   className="h-8 sm:h-9 gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />

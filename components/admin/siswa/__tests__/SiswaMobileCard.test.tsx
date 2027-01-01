@@ -108,4 +108,59 @@ describe('SiswaMobileCard Component', () => {
     expect(screen.getByRole('option', { name: 'Kelas 1A' })).toBeDefined();
     expect(screen.queryByRole('option', { name: /Kelas 2 Lama/i })).toBeNull();
   });
+
+  it('displays NISN, L/P code, and status badge (defaulting to Aktif when null)', () => {
+    const siswaWithEmis = {
+      ...mockSiswa,
+      nisn: '0123456789',
+      jenis_kelamin: 'L' as const,
+      status_siswa: 'mutasi' as const,
+    };
+
+    const { rerender } = render(
+      <SiswaMobileCard
+        siswa={siswaWithEmis}
+        rombels={mockRombels}
+        onOpenLinkModal={vi.fn()}
+        onRombelChange={vi.fn()}
+        onDelete={vi.fn()}
+        isPending={false}
+      />
+    );
+
+    expect(screen.getByText(/0123456789/)).toBeDefined();
+    expect(screen.getByText('L')).toBeDefined();
+    expect(screen.getByText('Mutasi')).toBeDefined();
+
+    rerender(
+      <SiswaMobileCard
+        siswa={{ ...mockSiswa, status_siswa: null }}
+        rombels={mockRombels}
+        onOpenLinkModal={vi.fn()}
+        onRombelChange={vi.fn()}
+        onDelete={vi.fn()}
+        isPending={false}
+      />
+    );
+    expect(screen.getByText('Aktif')).toBeDefined();
+  });
+
+  it('triggers onEditBiodata when Edit Biodata button is clicked', () => {
+    const handleEditBiodata = vi.fn();
+    render(
+      <SiswaMobileCard
+        siswa={mockSiswa}
+        rombels={mockRombels}
+        onOpenLinkModal={vi.fn()}
+        onEditBiodata={handleEditBiodata}
+        onRombelChange={vi.fn()}
+        onDelete={vi.fn()}
+        isPending={false}
+      />
+    );
+
+    const editBtn = screen.getByRole('button', { name: /edit biodata/i });
+    fireEvent.click(editBtn);
+    expect(handleEditBiodata).toHaveBeenCalledWith(mockSiswa);
+  });
 });

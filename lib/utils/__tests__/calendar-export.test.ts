@@ -1,22 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('xlsx', () => {
-  const mockUtils = {
-    aoa_to_sheet: vi.fn().mockReturnValue({}),
-    book_new: vi.fn().mockReturnValue({}),
-    book_append_sheet: vi.fn(),
-  };
-  return {
-    default: {
-      utils: mockUtils,
-      writeFile: vi.fn(),
-    },
-    utils: mockUtils,
-    writeFile: vi.fn(),
-  };
+const { mockToFile, mockWriteXlsxFile } = vi.hoisted(() => {
+  const toFile = vi.fn().mockResolvedValue(undefined);
+  const writeXlsx = vi.fn().mockReturnValue({
+    toFile,
+    toBlob: vi.fn().mockResolvedValue(new Blob()),
+    toArrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(0)),
+  });
+  return { mockToFile: toFile, mockWriteXlsxFile: writeXlsx };
 });
 
-import * as XLSX from 'xlsx';
+vi.mock('write-excel-file/browser', () => ({
+  default: mockWriteXlsxFile,
+}));
+
 import {
   categoryColors,
   availableCategories,
@@ -325,22 +322,21 @@ describe('Academic Year 1-Year Export (Excel & Filtered iCal)', () => {
   });
 
   describe('exportAcademicYearToExcel', () => {
-    it('returns false and does not call XLSX.writeFile when academic year has 0 events', () => {
-      const result = exportAcademicYearToExcel(yearEvents, '2028/2029');
+    it('returns false and does not call write-excel-file when academic year has 0 events', async () => {
+      const result = await exportAcademicYearToExcel(yearEvents, '2028/2029');
       expect(result).toBe(false);
-      expect(XLSX.writeFile).not.toHaveBeenCalled();
+      expect(mockWriteXlsxFile).not.toHaveBeenCalled();
     });
 
-    it('creates valid sheet name (<=31 chars, no slash) and downloads expected .xlsx filename', () => {
-      const result = exportAcademicYearToExcel(yearEvents, '2026/2027');
+    it('creates valid sheet name (<=31 chars, no slash) and downloads expected .xlsx filename', async () => {
+      const result = await exportAcademicYearToExcel(yearEvents, '2026/2027');
       expect(result).toBe(true);
-      expect(XLSX.utils.book_append_sheet).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        'Kalender 2026-2027'
-      );
-      expect(XLSX.writeFile).toHaveBeenCalledWith(
-        expect.anything(),
+      expect(mockWriteXlsxFile).toHaveBeenCalledTimes(1);
+      const [sheetsArg] = mockWriteXlsxFile.mock.calls[0];
+      expect(sheetsArg[0].sheet).toBe('Kalender 2026-2027');
+      expect(sheetsArg[0].sheet.length).toBeLessThanOrEqual(31);
+      expect(sheetsArg[0].sheet).not.toContain('/');
+      expect(mockToFile).toHaveBeenCalledWith(
         'kalender-akademik-mim-dimoro-TA-2026-2027.xlsx'
       );
     });

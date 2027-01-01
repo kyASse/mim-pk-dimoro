@@ -46,6 +46,7 @@ export default function AcademicYearDownloadDialog({
 }: AcademicYearDownloadDialogProps) {
   const selectId = useId();
   const [open, setOpen] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const availableYears = useMemo(
     () => getAvailableAcademicYears(events),
@@ -76,12 +77,21 @@ export default function AcademicYearDownloadDialog({
 
   const hasEvents = yearEvents.length > 0;
 
-  const handleDownloadExcel = () => {
-    const ok = exportAcademicYearToExcel(events, activeYear);
-    if (ok) {
-      toast.success(`Agenda TA ${activeYear} berhasil diunduh (.xlsx)`);
-    } else {
-      toast.info(`Belum ada agenda untuk Tahun Ajaran ${activeYear}`);
+  const handleDownloadExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const ok = await exportAcademicYearToExcel(events, activeYear);
+      if (ok) {
+        toast.success(`Agenda TA ${activeYear} berhasil diunduh (.xlsx)`);
+      } else {
+        toast.info(`Belum ada agenda untuk Tahun Ajaran ${activeYear}`);
+      }
+    } catch (error) {
+      console.error('Gagal mengekspor Excel kalender:', error);
+      toast.error('Gagal mengekspor file Excel. Silakan coba lagi.');
+    } finally {
+      setIsExportingExcel(false);
     }
   };
 
@@ -186,7 +196,7 @@ export default function AcademicYearDownloadDialog({
 
             <button
               type="button"
-              disabled={!hasEvents}
+              disabled={!hasEvents || isExportingExcel}
               onClick={handleDownloadExcel}
               className="w-full flex items-center gap-3 p-3 rounded-xl border border-border bg-card hover:bg-muted/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-left"
             >

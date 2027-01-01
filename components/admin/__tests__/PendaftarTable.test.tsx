@@ -1,24 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import React from 'react';
 
-vi.mock('xlsx', () => {
-  const mockUtils = {
-    aoa_to_sheet: vi.fn().mockReturnValue({}),
-    book_new: vi.fn().mockReturnValue({}),
-    book_append_sheet: vi.fn(),
-  };
-  return {
-    default: {
-      utils: mockUtils,
-      writeFile: vi.fn(),
-    },
-    utils: mockUtils,
-    writeFile: vi.fn(),
-  };
+const { mockToFile, mockWriteXlsxFile } = vi.hoisted(() => {
+  const toFile = vi.fn().mockResolvedValue(undefined);
+  const writeXlsx = vi.fn().mockReturnValue({
+    toFile,
+    toBlob: vi.fn().mockResolvedValue(new Blob()),
+    toArrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(0)),
+  });
+  return { mockToFile: toFile, mockWriteXlsxFile: writeXlsx };
 });
 
-import * as XLSX from 'xlsx';
+vi.mock('write-excel-file/browser', () => ({
+  default: mockWriteXlsxFile,
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+  },
+}));
+
+import { toast } from 'sonner';
 import PendaftarTable from '@/components/admin/PendaftarTable';
 
 const mockPendaftar = [
@@ -188,13 +194,27 @@ describe('Admin PendaftarTable Component', () => {
     expect(screen.getByText(/Antrean Pengiriman \(4 Kontak\)/i)).toBeDefined();
   });
 
-  it('handles export Excel (.xlsx) EMIS 4.0 button click', () => {
+  it('handles export Excel (.xlsx) EMIS 4.0 button click asynchronously', async () => {
     render(<PendaftarTable pendaftar={mockPendaftar} />);
     const exportExcelBtn = screen.getByRole('button', { name: /export excel/i });
     expect(exportExcelBtn).toBeDefined();
 
     fireEvent.click(exportExcelBtn);
-    expect(XLSX.writeFile).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockWriteXlsxFile).toHaveBeenCalledTimes(1);
+      expect(mockToFile).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('shows toast error when Excel export fails', async () => {
+    mockToFile.mockRejectedValueOnce(new Error('write error'));
+    render(<PendaftarTable pendaftar={mockPendaftar} />);
+    const exportExcelBtn = screen.getByRole('button', { name: /export excel/i });
+
+    fireEvent.click(exportExcelBtn);
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalled();
+    });
   });
 
   it('handles export CSV button click', () => {

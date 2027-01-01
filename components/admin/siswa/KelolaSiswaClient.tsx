@@ -1,49 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import Link from "next/link";
-import { 
-  Users, 
-  UserPlus, 
-  GraduationCap, 
-  ArrowLeft, 
-  UserCheck, 
-  UserX, 
+import {
+  Users,
+  GraduationCap,
+  ArrowLeft,
+  UserCheck,
+  UserX,
   Download,
-  Plus
+  Plus,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { toast } from "sonner";
-import { createSiswaAction } from "@/app/admin/siswa/actions";
-import {
-  formatRombelOptionLabel,
-  hasMultipleTahunAjaran,
-  isRombelActive,
-  sortRombels,
-} from "@/lib/utils/rombel";
+import { isRombelActive, sortRombels } from "@/lib/utils/rombel";
 import SiswaTable, { SiswaItem } from "./SiswaTable";
 import MasterRombelGrid, { RombelItem } from "./MasterRombelGrid";
 import ImportPendaftarList, { AcceptedApplicant } from "./ImportPendaftarList";
+import SiswaFormDialog from "./SiswaFormDialog";
+import SiswaEmisImportPanel from "./SiswaEmisImportPanel";
 
 interface KelolaSiswaClientProps {
   siswaList: SiswaItem[];
@@ -58,49 +35,16 @@ export default function KelolaSiswaClient({
   acceptedApplicants,
   defaultTab = "siswa",
 }: KelolaSiswaClientProps) {
-  const router = useRouter();
+  const [activeTab, setActiveTab] = useState(defaultTab);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [newNama, setNewNama] = useState("");
-  const [newTanggalLahir, setNewTanggalLahir] = useState("");
-  const [newRombelId, setNewRombelId] = useState("");
-  const [isPending, startTransition] = useTransition();
 
   const activeRombels = sortRombels(rombels.filter(isRombelActive));
-  const showTahunAjaran = hasMultipleTahunAjaran(activeRombels);
 
   // Metrics
   const totalSiswa = siswaList.length;
   const linkedCount = siswaList.filter((s) => Boolean(s.profile_orang_tua_id)).length;
   const unlinkedCount = totalSiswa - linkedCount;
   const totalRombel = activeRombels.length;
-
-  const handleAddSiswa = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNama) return;
-
-    startTransition(async () => {
-      try {
-        const fd = new FormData();
-        fd.append("nama_lengkap", newNama);
-        if (newTanggalLahir) fd.append("tanggal_lahir", newTanggalLahir);
-        if (newRombelId && newRombelId !== "NONE") fd.append("rombel_id", newRombelId);
-
-        const res = await createSiswaAction(fd);
-        if (res.success) {
-          toast.success(`Siswa ${newNama} berhasil ditambahkan`);
-          setIsAddDialogOpen(false);
-          setNewNama("");
-          setNewTanggalLahir("");
-          setNewRombelId("");
-          router.refresh();
-        } else {
-          toast.error(res.message || "Gagal menambahkan siswa");
-        }
-      } catch (err: unknown) {
-        toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
-      }
-    });
-  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -129,99 +73,35 @@ export default function KelolaSiswaClient({
           </p>
         </div>
 
-        {/* Add Student Dialog */}
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="w-full sm:w-auto h-10 text-sm sm:h-9 sm:text-xs gap-1.5 font-semibold shadow-sm shrink-0">
-              <Plus className="h-4 w-4" />
-              Tambah Siswa Baru
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-[90vw] sm:max-w-md rounded-2xl">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base">
-                <UserPlus className="h-4 w-4 text-primary" />
-                Tambah Data Siswa Baru
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Masukkan informasi dasar calon siswa baru untuk dimasukkan ke data madrasah.
-              </DialogDescription>
-            </DialogHeader>
-
-            <form onSubmit={handleAddSiswa} className="space-y-3.5 pt-2">
-              <div className="space-y-1">
-                <Label htmlFor="nama-siswa" className="text-xs">
-                  Nama Lengkap Siswa <span className="text-rose-500">*</span>
-                </Label>
-                <Input
-                  id="nama-siswa"
-                  required
-                  placeholder="Contoh: Muhammad Al-Fatih"
-                  value={newNama}
-                  onChange={(e) => setNewNama(e.target.value)}
-                  className="h-10 text-sm sm:h-9 sm:text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label htmlFor="tgl-lahir" className="text-xs">
-                    Tanggal Lahir
-                  </Label>
-                  <Input
-                    id="tgl-lahir"
-                    type="date"
-                    value={newTanggalLahir}
-                    onChange={(e) => setNewTanggalLahir(e.target.value)}
-                    className="h-10 text-sm sm:h-9 sm:text-xs"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="rombel-select" className="text-xs">
-                    Rombel / Kelas
-                  </Label>
-                  <Select value={newRombelId} onValueChange={setNewRombelId}>
-                    <SelectTrigger id="rombel-select" className="h-10 text-sm sm:h-9 sm:text-xs">
-                      <SelectValue placeholder="Pilih Kelas" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="NONE">
-                        <em>Belum Ditentukan</em>
-                      </SelectItem>
-                      {activeRombels.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {formatRombelOptionLabel(r, showTahunAjaran)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsAddDialogOpen(false)}
-                  className="h-10 text-sm sm:h-8 sm:text-xs"
-                >
-                  Batal
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isPending || !newNama}
-                  className="h-10 text-sm sm:h-8 sm:text-xs"
-                >
-                  Simpan Siswa
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setActiveTab("import-emis")}
+            className="w-full sm:w-auto h-10 text-sm sm:h-9 sm:text-xs gap-1.5 font-semibold border-border"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-primary" />
+            Import EMIS
+          </Button>
+          <Button
+            type="button"
+            onClick={() => setIsAddDialogOpen(true)}
+            className="w-full sm:w-auto h-10 text-sm sm:h-9 sm:text-xs gap-1.5 font-semibold shadow-sm"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Siswa Baru
+          </Button>
+        </div>
       </div>
+
+      {/* Add Student Dialog */}
+      <SiswaFormDialog
+        mode="create"
+        open={isAddDialogOpen}
+        onOpenChange={setIsAddDialogOpen}
+        rombels={rombels}
+      />
 
       {/* Metrics Banner */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -279,7 +159,7 @@ export default function KelolaSiswaClient({
       </div>
 
       {/* Main Tabs: Mobile-First horizontal swipeable pill bar */}
-      <Tabs defaultValue={defaultTab} className="w-full space-y-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-4">
         <div className="w-full overflow-x-auto no-scrollbar pb-1">
           <TabsList className="flex w-max p-1 bg-muted/60 rounded-xl border border-border/60 gap-1.5 h-auto">
             <TabsTrigger
@@ -303,6 +183,13 @@ export default function KelolaSiswaClient({
               <Download className="h-4 w-4 mr-1.5" />
               Import PPDB ({acceptedApplicants.length})
             </TabsTrigger>
+            <TabsTrigger
+              value="import-emis"
+              className="shrink-0 whitespace-nowrap min-w-max px-4 h-10 text-sm sm:h-8 sm:text-xs font-semibold rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm"
+            >
+              <FileSpreadsheet className="h-4 w-4 mr-1.5" />
+              Import Excel / EMIS
+            </TabsTrigger>
           </TabsList>
         </div>
 
@@ -318,6 +205,13 @@ export default function KelolaSiswaClient({
           <ImportPendaftarList
             applicants={acceptedApplicants}
             rombels={rombels}
+          />
+        </TabsContent>
+
+        <TabsContent value="import-emis" className="space-y-4">
+          <SiswaEmisImportPanel
+            rombels={rombels}
+            onComplete={() => setActiveTab("siswa")}
           />
         </TabsContent>
       </Tabs>

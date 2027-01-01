@@ -1,6 +1,10 @@
 // lib/utils/calendar-export.ts
 
-import * as XLSX from 'xlsx';
+import {
+  sanitizeSpreadsheetFormulaForExport,
+  writeSpreadsheetFile,
+  type SpreadsheetSheetData,
+} from '@/lib/import/spreadsheet';
 import {
   type AcademicCalendarEventLike,
   filterEventsByAcademicYear,
@@ -187,8 +191,6 @@ export const ACADEMIC_YEAR_EXCEL_HEADERS = [
   'Keterangan',
 ] as const;
 
-const FORMULA_TRIGGER_REGEX = /^[=+\-@\t\r]/;
-
 /**
  * Mencegah Spreadsheet Formula Injection pada sel teks bebas sebelum ekspor ke Excel/CSV.
  */
@@ -199,11 +201,7 @@ export function sanitizeExcelCell(value: string | null | undefined): string {
   const trimmedLeft = value.replace(/^ +/, '');
   if (!trimmedLeft) return '-';
 
-  if (FORMULA_TRIGGER_REGEX.test(trimmedLeft) || FORMULA_TRIGGER_REGEX.test(value)) {
-    return `'${value}`;
-  }
-
-  return value;
+  return sanitizeSpreadsheetFormulaForExport(value);
 }
 
 /**
@@ -248,34 +246,41 @@ export function prepareAcademicYearExcelRows(
  * Mengekspor agenda 1 Tahun Ajaran penuh ke file Excel (.xlsx).
  * Mengembalikan false jika tidak ada agenda pada Tahun Ajaran tersebut.
  */
-export function exportAcademicYearToExcel(
+export async function exportAcademicYearToExcel(
   events: AcademicCalendarEventLike[],
   academicYear: string
-): boolean {
+): Promise<boolean> {
   const rows = prepareAcademicYearExcelRows(events, academicYear);
   if (rows.length === 0) return false;
 
   const yearSlug = toAcademicYearQueryParam(academicYear);
-  const sheetName = `Kalender ${yearSlug}`.slice(0, 31);
-  const data = [[...ACADEMIC_YEAR_EXCEL_HEADERS], ...rows];
+  const sheetName = `Kalender ${yearSlug}`.replace(/\//g, '-').slice(0, 31);
 
-  const ws = XLSX.utils.aoa_to_sheet(data);
-  ws['!cols'] = [
-    { wch: 5 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 14 },
-    { wch: 16 },
-    { wch: 24 },
-    { wch: 36 },
-    { wch: 26 },
-    { wch: 18 },
-    { wch: 42 },
-  ];
+  const sheet: SpreadsheetSheetData = {
+    name: sheetName,
+    columns: [5, 16, 16, 14, 16, 24, 36, 26, 18, 42].map((width) => ({
+      width,
+    })),
+    rows: [
+      ACADEMIC_YEAR_EXCEL_HEADERS.map((header) => ({
+        value: header,
+        fontWeight: 'bold',
+        type: String,
+      })),
+      ...rows.map((row) =>
+        row.map((cell) =>
+          typeof cell === 'number'
+            ? { value: cell, type: Number }
+            : { value: cell, type: String }
+        )
+      ),
+    ],
+  };
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  XLSX.writeFile(wb, `kalender-akademik-mim-dimoro-TA-${yearSlug}.xlsx`);
+  await writeSpreadsheetFile(
+    [sheet],
+    `kalender-akademik-mim-dimoro-TA-${yearSlug}.xlsx`
+  );
   return true;
 }
 

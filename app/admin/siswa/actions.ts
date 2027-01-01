@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { sendCustomRecoveryEmail } from "@/lib/auth/recovery";
 import { buildInitialParentPasswordFromDOB } from "@/lib/utils/password";
 import { requireAdminSession } from "@/lib/auth/guard";
+import { recordAuditLog } from "@/lib/auth/guards";
+import { normalizeGender } from "@/lib/import/sanitizers";
 import {
   createRombelSchema,
   updateRombelSchema,
@@ -14,6 +16,12 @@ import {
   assignSiswaRombelSchema,
   parseRombelFormData,
 } from "@/lib/validations/rombel";
+import {
+  siswaFormSchema,
+  parseSiswaFormData,
+  SISWA_IMPORT_ALLOWED_ROLES,
+  type StatusSiswa,
+} from "@/lib/validations/siswa";
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -41,6 +49,33 @@ function mapRombelDbError(error: DbErrorLike, fallbackMessage: string): string {
     return 'Rombel tidak dapat dihapus permanen karena masih memiliki siswa. Pindahkan siswa terlebih dahulu atau arsipkan rombel.';
   }
   return error.message || fallbackMessage;
+}
+
+function mapSiswaDbError(error: DbErrorLike, fallbackMessage: string): string {
+  if (error.code === '23505') {
+    return 'NISN sudah terdaftar pada siswa lain.';
+  }
+  return error.message || fallbackMessage;
+}
+
+function trimToNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+interface PendaftarImportRow {
+  id: string;
+  nama_lengkap: string;
+  tanggal_lahir: string | null;
+  status_pendaftaran: string | null;
+  diterima_di_kelas: string | null;
+  nomor_induk?: string | null;
+  jenis_kelamin?: string | null;
+  tempat_lahir?: string | null;
+  nama_ayah_kandung?: string | null;
+  nama_ibu_kandung?: string | null;
+  nomor_telepon?: string | null;
+  alamat_lengkap?: string | null;
 }
 
 async function resolveActiveRombelForAssignment(
@@ -530,16 +565,19 @@ export async function createSiswaAction(
 ): Promise<{ success: boolean; message?: string }> {
   try {
     await requireAdminSession();
+
+    const parsed = siswaFormSchema.safeParse(parseSiswaFormData(formData));
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Data siswa tidak valid.',
+      };
+    }
+
     const supabase = await createClient();
-    const nama_lengkap = (formData.get('nama_lengkap') as string)?.trim();
-    const rombel_id = (formData.get('rombel_id') as string)?.trim() || null;
-    const tanggal_lahir = (formData.get('tanggal_lahir') as string)?.trim() || null;
-
-    if (!nama_lengkap) return { success: false, message: 'Nama lengkap siswa wajib diisi' };
-
     let kelompokName: string | null = null;
-    if (rombel_id) {
-      const resolved = await resolveActiveRombelForAssignment(supabase, rombel_id);
+    if (parsed.data.rombel_id) {
+      const resolved = await resolveActiveRombelForAssignment(supabase, parsed.data.rombel_id);
       if (!resolved.ok) {
         return { success: false, message: resolved.message };
       }
@@ -547,18 +585,155 @@ export async function createSiswaAction(
     }
 
     const { error } = await supabase.from('siswa').insert({
-      nama_lengkap,
-      tanggal_lahir,
-      rombel_id,
+      nama_lengkap: parsed.data.nama_lengkap,
+      tanggal_lahir: parsed.data.tanggal_lahir,
+      rombel_id: parsed.data.rombel_id,
       kelompok: kelompokName,
+      nisn: parsed.data.nisn,
+      nik: parsed.data.nik,
+      nis_lokal: parsed.data.nis_lokal,
+      jenis_kelamin: parsed.data.jenis_kelamin,
+      tempat_lahir: parsed.data.tempat_lahir,
+      nama_ayah: parsed.data.nama_ayah,
+      nama_ibu: parsed.data.nama_ibu,
+      nomor_telepon_ortu: parsed.data.nomor_telepon_ortu,
+      alamat: parsed.data.alamat,
+      status_siswa: parsed.data.status_siswa,
+      tahun_masuk: parsed.data.tahun_masuk,
     });
 
-    if (error) return { success: false, message: error.message };
+    if (error) {
+      return {
+        success: false,
+        message: mapSiswaDbError(error, 'Gagal menambahkan siswa'),
+      };
+    }
 
     revalidateRombelRoutes();
     return { success: true };
   } catch (err: unknown) {
     return { success: false, message: err instanceof Error ? err.message : 'Gagal menambahkan siswa' };
+  }
+}
+
+/**
+ * Perbarui data siswa (identitas EMIS, kontak orang tua, status, dan rombel)
+ */
+export async function updateSiswaAction(
+  siswaId: string,
+  formData: FormData
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    const ctx = await requireAdminSession(SISWA_IMPORT_ALLOWED_ROLES);
+
+    const cleanSiswaId = typeof siswaId === 'string' ? siswaId.trim() : '';
+    if (!cleanSiswaId) {
+      return { success: false, message: 'ID siswa tidak valid.' };
+    }
+
+    const parsed = siswaFormSchema.safeParse(parseSiswaFormData(formData));
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Data siswa tidak valid.',
+      };
+    }
+
+    const supabase = await createClient();
+    const { data: existing, error: fetchError } = await supabase
+      .from('siswa')
+      .select(
+        'id, nama_lengkap, tanggal_lahir, kelompok, rombel_id, nisn, nik, nis_lokal, jenis_kelamin, tempat_lahir, nama_ayah, nama_ibu, nomor_telepon_ortu, alamat, status_siswa, tahun_masuk'
+      )
+      .eq('id', cleanSiswaId)
+      .maybeSingle();
+
+    if (fetchError) {
+      return {
+        success: false,
+        message: mapSiswaDbError(fetchError, 'Gagal memuat data siswa'),
+      };
+    }
+
+    if (!existing) {
+      return {
+        success: false,
+        message: 'Data siswa tidak ditemukan.',
+      };
+    }
+
+    let kelompokName: string | null = null;
+    if (parsed.data.rombel_id === existing.rombel_id) {
+      kelompokName = (existing.kelompok as string | null | undefined) ?? null;
+    } else if (parsed.data.rombel_id !== null) {
+      const resolved = await resolveActiveRombelForAssignment(supabase, parsed.data.rombel_id);
+      if (!resolved.ok) {
+        return { success: false, message: resolved.message };
+      }
+      kelompokName = resolved.rombel.nama;
+    } else {
+      kelompokName = null;
+    }
+
+    const updatePayload = {
+      nama_lengkap: parsed.data.nama_lengkap,
+      tanggal_lahir: parsed.data.tanggal_lahir,
+      rombel_id: parsed.data.rombel_id,
+      kelompok: kelompokName,
+      nisn: parsed.data.nisn,
+      nik: parsed.data.nik,
+      nis_lokal: parsed.data.nis_lokal,
+      jenis_kelamin: parsed.data.jenis_kelamin,
+      tempat_lahir: parsed.data.tempat_lahir,
+      nama_ayah: parsed.data.nama_ayah,
+      nama_ibu: parsed.data.nama_ibu,
+      nomor_telepon_ortu: parsed.data.nomor_telepon_ortu,
+      alamat: parsed.data.alamat,
+      status_siswa: parsed.data.status_siswa,
+      tahun_masuk: parsed.data.tahun_masuk,
+    };
+
+    const { data, error } = await supabase
+      .from('siswa')
+      .update(updatePayload)
+      .eq('id', cleanSiswaId)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      return {
+        success: false,
+        message: mapSiswaDbError(error, 'Gagal memperbarui data siswa'),
+      };
+    }
+
+    if (!data) {
+      return {
+        success: false,
+        message: 'Data siswa tidak ditemukan.',
+      };
+    }
+
+    try {
+      await recordAuditLog(supabase, {
+        userId: ctx.user.id,
+        tableName: 'siswa',
+        action: 'UPDATE',
+        recordId: cleanSiswaId,
+        oldData: { ...(existing as Record<string, unknown>) },
+        newData: updatePayload,
+      });
+    } catch {
+      // Audit log failure must not block student update.
+    }
+
+    revalidateRombelRoutes();
+    return { success: true };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Gagal memperbarui data siswa',
+    };
   }
 }
 
@@ -576,13 +751,17 @@ export async function importSiswaFromPendaftarAction(
 
     if (!pendaftarId) return { success: false, message: 'ID pendaftar tidak valid' };
 
-    const { data: pendaftar, error: pErr } = await supabase
+    const { data: pendaftarData, error: pErr } = await supabase
       .from('pendaftar')
-      .select('id, nama_lengkap, tanggal_lahir, status_pendaftaran, diterima_di_kelas')
+      .select(
+        'id, nama_lengkap, tanggal_lahir, status_pendaftaran, diterima_di_kelas, nomor_induk, jenis_kelamin, tempat_lahir, nama_ayah_kandung, nama_ibu_kandung, nomor_telepon, alamat_lengkap'
+      )
       .eq('id', pendaftarId)
       .single();
 
-    if (pErr || !pendaftar) return { success: false, message: 'Pendaftar tidak ditemukan' };
+    if (pErr || !pendaftarData) return { success: false, message: 'Pendaftar tidak ditemukan' };
+
+    const pendaftar = pendaftarData as PendaftarImportRow;
 
     const allowed = ['Diterima', 'Akun Dibuat'];
     if (!allowed.includes(pendaftar.status_pendaftaran || '')) {
@@ -606,16 +785,35 @@ export async function importSiswaFromPendaftarAction(
       kelompokName = resolved.rombel.nama;
     }
 
+    const cleanNomorInduk = trimToNull(pendaftar.nomor_induk);
+    const isNik = cleanNomorInduk !== null && /^\d{16}$/.test(cleanNomorInduk);
+    const genderResult = normalizeGender(pendaftar.jenis_kelamin);
+    const statusSiswa: StatusSiswa = 'aktif';
+
     const insertPayload = {
       nama_lengkap: pendaftar.nama_lengkap,
       tanggal_lahir: pendaftar.tanggal_lahir,
       rombel_id,
       kelompok: kelompokName,
       pendaftar_asli_id: pendaftar.id,
+      nik: isNik ? cleanNomorInduk : null,
+      nis_lokal: cleanNomorInduk !== null && !isNik ? cleanNomorInduk.slice(0, 40) : null,
+      jenis_kelamin: genderResult.ok ? genderResult.value : null,
+      tempat_lahir: trimToNull(pendaftar.tempat_lahir),
+      nama_ayah: trimToNull(pendaftar.nama_ayah_kandung),
+      nama_ibu: trimToNull(pendaftar.nama_ibu_kandung),
+      nomor_telepon_ortu: trimToNull(pendaftar.nomor_telepon),
+      alamat: trimToNull(pendaftar.alamat_lengkap),
+      status_siswa: statusSiswa,
     };
 
     const { error: iErr } = await supabase.from('siswa').insert(insertPayload);
-    if (iErr) return { success: false, message: iErr.message };
+    if (iErr) {
+      return {
+        success: false,
+        message: mapSiswaDbError(iErr, 'Gagal mengimpor pendaftar'),
+      };
+    }
 
     revalidateRombelRoutes();
     return { success: true };
