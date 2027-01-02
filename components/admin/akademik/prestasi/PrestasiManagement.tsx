@@ -7,12 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import PrestasiTable, { type PrestasiTableItem } from './PrestasiTable';
 import PrestasiMobileList from './PrestasiMobileList';
+import {
+    mergeKategoriTabs,
+    type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 
 export type PrestasiItem = PrestasiTableItem;
 
 interface PrestasiManagementProps {
     initialData: PrestasiItem[];
     currentYear?: number;
+    categories?: MasterKategoriRecord[];
 }
 
 const TINGKAT_TABS = [
@@ -27,10 +32,21 @@ const TINGKAT_TABS = [
 export default function PrestasiManagement({
     initialData,
     currentYear = new Date().getFullYear(),
+    categories,
 }: PrestasiManagementProps) {
     const [items, setItems] = useState<PrestasiItem[]>(initialData);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTingkat, setSelectedTingkat] = useState<string>('Semua');
+    const [selectedKategori, setSelectedKategori] = useState<string>('Semua');
+
+    const categoryTabs = useMemo(
+        () =>
+            mergeKategoriTabs(
+                categories ?? [],
+                items.map((item) => item.kategori),
+            ),
+        [categories, items],
+    );
 
     // Metrik ringkas
     const metrics = useMemo(() => {
@@ -55,7 +71,7 @@ export default function PrestasiManagement({
         setItems((prev) => prev.filter((item) => item.id !== deletedId));
     };
 
-    // Filter data berdasarkan search dan tab tingkat
+    // Filter data berdasarkan search, tab tingkat, dan tab kategori
     const filteredItems = useMemo(() => {
         return items.filter((item) => {
             const matchesTingkat =
@@ -64,26 +80,36 @@ export default function PrestasiManagement({
 
             if (!matchesTingkat) return false;
 
+            const matchesKategori =
+                selectedKategori === 'Semua' ||
+                (item.kategori || '').trim().toLowerCase() ===
+                    selectedKategori.trim().toLowerCase();
+
+            if (!matchesKategori) return false;
+
             if (!searchQuery.trim()) return true;
 
             const query = searchQuery.toLowerCase();
             const namaSiswa = (item.nama_siswa || '').toLowerCase();
             const namaPrestasi = (item.nama_prestasi || '').toLowerCase();
             const deskripsi = (item.deskripsi || '').toLowerCase();
+            const kategoriStr = (item.kategori || '').toLowerCase();
             const tahunStr = item.tahun ? item.tahun.toString() : '';
 
             return (
                 namaSiswa.includes(query) ||
                 namaPrestasi.includes(query) ||
                 deskripsi.includes(query) ||
+                kategoriStr.includes(query) ||
                 tahunStr.includes(query)
             );
         });
-    }, [items, searchQuery, selectedTingkat]);
+    }, [items, searchQuery, selectedTingkat, selectedKategori]);
 
     const handleResetFilter = () => {
         setSearchQuery('');
         setSelectedTingkat('Semua');
+        setSelectedKategori('Semua');
     };
 
     return (
@@ -192,7 +218,7 @@ export default function PrestasiManagement({
                     </div>
                 </div>
 
-                {/* Horizontal Swipeable Category Tabs */}
+                {/* Horizontal Swipeable Tingkat Tabs */}
                 <div className="overflow-x-auto pb-1.5 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
                     <div className="flex items-center gap-1.5 min-w-max">
                         {TINGKAT_TABS.map((tab) => {
@@ -230,6 +256,73 @@ export default function PrestasiManagement({
                         })}
                     </div>
                 </div>
+
+                {/* Horizontal Swipeable Category Tabs */}
+                {categoryTabs.length > 0 && (
+                    <div className="overflow-x-auto pb-1.5 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
+                        <div
+                            role="group"
+                            aria-label="Filter kategori prestasi"
+                            className="flex items-center gap-1.5 min-w-max"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setSelectedKategori('Semua')}
+                                className={`shrink-0 whitespace-nowrap min-w-max px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 border ${
+                                    selectedKategori === 'Semua'
+                                        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                                        : 'bg-card text-muted-foreground hover:text-foreground hover:bg-muted/60 border-border'
+                                }`}
+                            >
+                                <span>Semua Kategori</span>
+                                <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${
+                                        selectedKategori === 'Semua'
+                                            ? 'bg-primary-foreground/20 text-primary-foreground'
+                                            : 'bg-muted text-muted-foreground'
+                                    }`}
+                                >
+                                    {items.length}
+                                </span>
+                            </button>
+
+                            {categoryTabs.map((tab) => {
+                                const isSelected =
+                                    selectedKategori.trim().toLowerCase() ===
+                                    tab.trim().toLowerCase();
+                                const count = items.filter(
+                                    (i) =>
+                                        (i.kategori || '').trim().toLowerCase() ===
+                                        tab.trim().toLowerCase(),
+                                ).length;
+
+                                return (
+                                    <button
+                                        key={tab}
+                                        type="button"
+                                        onClick={() => setSelectedKategori(tab)}
+                                        className={`shrink-0 whitespace-nowrap min-w-max px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 border ${
+                                            isSelected
+                                                ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                                                : 'bg-card text-muted-foreground hover:text-foreground hover:bg-muted/60 border-border'
+                                        }`}
+                                    >
+                                        <span>{tab}</span>
+                                        <span
+                                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${
+                                                isSelected
+                                                    ? 'bg-primary-foreground/20 text-primary-foreground'
+                                                    : 'bg-muted text-muted-foreground'
+                                            }`}
+                                        >
+                                            {count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* List / Table Content or Empty State */}
@@ -243,7 +336,7 @@ export default function PrestasiManagement({
                             Tidak ada data prestasi yang cocok
                         </h4>
                         <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                            Tidak ditemukan hasil untuk kata kunci pencarian atau filter tingkat yang dipilih.
+                            Tidak ditemukan hasil untuk kata kunci pencarian, tingkat, atau kategori yang dipilih.
                         </p>
                     </div>
                     <Button
@@ -261,12 +354,14 @@ export default function PrestasiManagement({
                     {/* Desktop View */}
                     <PrestasiTable
                         items={filteredItems}
+                        categories={categories}
                         onDeleteSuccess={handleDeleteSuccess}
                     />
 
                     {/* Mobile View */}
                     <PrestasiMobileList
                         items={filteredItems}
+                        categories={categories}
                         onDeleteSuccess={handleDeleteSuccess}
                     />
                 </>

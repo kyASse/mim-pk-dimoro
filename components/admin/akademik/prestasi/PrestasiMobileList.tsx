@@ -5,19 +5,32 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Trophy, Pencil, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { getTingkatBadgeClasses } from '@/lib/constants/prestasi';
+import {
+    getKategoriBadgeClasses,
+    type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
+import { cn } from '@/lib/utils';
 import DeletePrestasiDialog from './DeletePrestasiDialog';
-import { getPrestasiImageUrl, type PrestasiTableItem } from './PrestasiTable';
+import {
+    DEFAULT_PRESTASI_CATEGORIES,
+    getPrestasiImageUrl,
+    type PrestasiTableItem,
+} from './PrestasiTable';
 
 interface PrestasiMobileListProps {
     items: PrestasiTableItem[];
+    categories?: MasterKategoriRecord[];
     onDeleteSuccess?: (id: number) => void;
 }
 
 export default function PrestasiMobileList({
     items,
+    categories,
     onDeleteSuccess,
 }: PrestasiMobileListProps) {
+    const resolvedCategories = categories ?? DEFAULT_PRESTASI_CATEGORIES;
     return (
         <div className="md:hidden space-y-3">
             {items.map((item) => {
@@ -66,6 +79,23 @@ export default function PrestasiMobileList({
                                 <h3 className="font-semibold text-foreground text-sm line-clamp-2 leading-snug">
                                     {item.nama_prestasi || 'Tanpa Judul'}
                                 </h3>
+
+                                {item.kategori?.trim() && (
+                                    <div>
+                                        <Badge
+                                            variant="outline"
+                                            className={cn(
+                                                'text-[11px] font-medium px-2 py-0.5',
+                                                getKategoriBadgeClasses(
+                                                    item.kategori,
+                                                    resolvedCategories,
+                                                ),
+                                            )}
+                                        >
+                                            {item.kategori.trim()}
+                                        </Badge>
+                                    </div>
+                                )}
 
                                 <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                                     <span className="text-foreground font-semibold">

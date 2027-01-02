@@ -3,13 +3,17 @@ import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Calendar, ArrowLeft, ChevronRight, Home } from "lucide-react";
 import TambahKegiatanForm from "./TambahKegiatanForm";
+import { getCategoriesByModul } from "@/lib/services/kategori";
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: "Tambah Kegiatan Akademik | Admin MIM PK Dimoro",
   description: "Formulir penambahan agenda kalender akademik madrasah",
 };
 
-export default function TambahKegiatanPage() {
+export default async function TambahKegiatanPage() {
+    const categories = await getCategoriesByModul('kalender', { includeInactive: true });
     return (
         <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 space-y-6 pb-28 lg:pb-8">
             {/* Top Breadcrumb Navigation */}
@@ -56,7 +60,7 @@ export default function TambahKegiatanPage() {
             </div>
 
             {/* Main Interactive Form with 2-Column Split & Live Preview */}
-            <TambahKegiatanForm />
+            <TambahKegiatanForm categories={categories} />
         </div>
     );
 }

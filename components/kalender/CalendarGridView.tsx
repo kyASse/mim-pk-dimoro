@@ -2,7 +2,8 @@
 
 import React from 'react';
 import type { CalendarEvent } from '@/lib/utils/calendar-query';
-import { getCategoryConfig } from '@/lib/constants/calendar';
+import { getCategoryBadgeClasses, getCategoryConfig } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface CalendarGridViewProps {
@@ -12,6 +13,7 @@ export interface CalendarGridViewProps {
   events: CalendarEvent[];
   selectedDate: Date | null;
   onSelectDate: (date: Date) => void;
+  masterCategories?: MasterKategoriRecord[];
 }
 
 const bulanIndonesia = [
@@ -45,6 +47,7 @@ export default function CalendarGridView({
   events,
   selectedDate,
   onSelectDate,
+  masterCategories,
 }: CalendarGridViewProps) {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -229,13 +232,14 @@ export default function CalendarGridView({
                 {/* Event Pills (Desktop / Mobile previews) */}
                 <div className="space-y-1 overflow-hidden flex-1 flex flex-col justify-start">
                   {visibleEvents.map((event) => {
-                    const catConfig = getCategoryConfig(event.kategori);
+                    const catConfig = getCategoryConfig(event.kategori, masterCategories);
+                    const badgeClasses = getCategoryBadgeClasses(event.kategori, masterCategories);
 
                     return (
                       <div
                         key={event.id}
                         title={`${event.judul} (${event.kategori})`}
-                        className={`text-[10px] sm:text-[11px] leading-tight px-1.5 py-0.5 rounded-md truncate font-medium flex items-center gap-1 border ${catConfig.bgClass} ${catConfig.textClass} ${catConfig.borderClass}`}
+                        className={`text-[10px] sm:text-[11px] leading-tight px-1.5 py-0.5 rounded-md truncate font-medium flex items-center gap-1 border ${badgeClasses}`}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"

@@ -8,13 +8,15 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import DeleteKegiatanButton from '@/app/admin/kalender/DeleteKegiatanButton';
 import { getCategoryConfig, getCategoryBadgeClasses } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import type { KegiatanAkademik } from './KalenderManagement';
 
 interface KalenderMobileListProps {
   kegiatan: KegiatanAkademik[];
+  categories?: MasterKategoriRecord[];
 }
 
-export default function KalenderMobileList({ kegiatan }: KalenderMobileListProps) {
+export default function KalenderMobileList({ kegiatan, categories }: KalenderMobileListProps) {
   const getDayAndMonth = (tanggalStr: string) => {
     const d = new Date(tanggalStr);
     const day = d.getDate();
@@ -49,7 +51,7 @@ export default function KalenderMobileList({ kegiatan }: KalenderMobileListProps
   return (
     <div className="md:hidden space-y-3.5">
       {kegiatan.map((item) => {
-        const catConfig = getCategoryConfig(item.kategori);
+        const catConfig = getCategoryConfig(item.kategori, categories);
         const { day, month, dayName } = getDayAndMonth(item.tanggal);
         const isMultiDay = item.tanggal_berakhir && item.tanggal_berakhir !== item.tanggal;
 
@@ -84,7 +86,8 @@ export default function KalenderMobileList({ kegiatan }: KalenderMobileListProps
                   <Badge
                     variant="outline"
                     className={`text-[11px] px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1.5 border ${getCategoryBadgeClasses(
-                      item.kategori
+                      item.kategori,
+                      categories
                     )}`}
                   >
                     <span

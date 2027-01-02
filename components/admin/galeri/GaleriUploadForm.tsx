@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -14,9 +14,6 @@ import {
   FileCheck2,
   Info,
   Loader2,
-  CheckCircle2,
-  ArrowLeft,
-  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
@@ -25,13 +22,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   Form,
   FormControl,
   FormField,
@@ -39,15 +29,18 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { DynamicCategoryCombobox } from '@/components/admin/shared/DynamicCategoryCombobox';
+import {
+  DEFAULT_KATEGORI_BY_MODUL,
+  KATEGORI_COLOR_TOKENS,
+} from '@/lib/constants/kategori';
+import {
+  isKategoriActive,
+  slugifyKategori,
+  sortKategoriItems,
+  type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 import { cn } from '@/lib/utils';
-
-export const KATEGORI_PILIHAN = [
-  'Kegiatan Belajar',
-  'Bermain',
-  'Seni & Kreativitas',
-  'Ibadah',
-  'Acara Khusus',
-] as const;
 
 const fileSchema = z
   .instanceof(File)
@@ -59,13 +52,42 @@ const fileSchema = z
 
 const formSchema = z.object({
   keterangan: z.string().min(1, 'Keterangan harus diisi'),
-  kategori: z.string().min(1, 'Kategori harus dipilih'),
+  kategori: z.string().trim().min(1, 'Kategori harus dipilih'),
   gambar: fileSchema.optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
 
-export default function GaleriUploadForm() {
+interface GaleriUploadFormProps {
+  initialCategories?: MasterKategoriRecord[];
+}
+
+function buildDefaultGaleriCategories(): MasterKategoriRecord[] {
+  return sortKategoriItems(
+    DEFAULT_KATEGORI_BY_MODUL.galeri.map((item) => {
+      const slug = slugifyKategori(item.nama);
+      return {
+        id: `default-galeri-${slug}`,
+        modul: 'galeri' as const,
+        nama: item.nama,
+        slug,
+        warna: KATEGORI_COLOR_TOKENS[item.color_token].dotColor,
+        color_token: item.color_token,
+        urutan: item.urutan,
+        is_active: true,
+      };
+    }),
+  );
+}
+
+export default function GaleriUploadForm({
+  initialCategories,
+}: GaleriUploadFormProps) {
+  const [categories, setCategories] = useState<MasterKategoriRecord[]>(() =>
+    initialCategories !== undefined
+      ? sortKategoriItems(initialCategories)
+      : buildDefaultGaleriCategories(),
+  );
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [selectedFileMeta, setSelectedFileMeta] = useState<{
     name: string;
@@ -78,11 +100,17 @@ export default function GaleriUploadForm() {
   const supabase = createClient();
   const router = useRouter();
 
+  useEffect(() => {
+    if (initialCategories !== undefined) {
+      setCategories(sortKategoriItems(initialCategories));
+    }
+  }, [initialCategories]);
+
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       keterangan: '',
-      kategori: KATEGORI_PILIHAN[0],
+      kategori: categories.find(isKategoriActive)?.nama || 'Kegiatan Belajar',
       gambar: undefined,
     },
   });
@@ -165,7 +193,7 @@ export default function GaleriUploadForm() {
 
       const { error: insertError } = await supabase.from('galeri').insert({
         keterangan: values.keterangan,
-        kategori: values.kategori,
+        kategori: values.kategori.trim(),
         image_url: publicUrl,
       });
 
@@ -354,23 +382,21 @@ export default function GaleriUploadForm() {
                   name="kategori"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs font-medium text-foreground">
+                      <FormLabel
+                        htmlFor="galeri-kategori"
+                        className="text-xs font-medium text-foreground"
+                      >
                         Kategori *
                       </FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger className="h-10 text-sm sm:h-9 sm:text-xs rounded-xl border-border/80 bg-background">
-                            <SelectValue placeholder="Pilih kategori foto" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent className="bg-popover border-border">
-                          {KATEGORI_PILIHAN.map((kat) => (
-                            <SelectItem key={kat} value={kat} className="text-xs">
-                              {kat}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <DynamicCategoryCombobox
+                        id="galeri-kategori"
+                        modul="galeri"
+                        value={field.value}
+                        onChange={field.onChange}
+                        categories={categories}
+                        onCategoriesChange={setCategories}
+                        placeholder="Pilih kategori foto"
+                      />
                       <FormMessage />
                     </FormItem>
                   )}

@@ -5,22 +5,33 @@ import OpiniFilterTabs from "@/components/ruang-perspektif/OpiniFilterTabs";
 import OpiniCard from "@/components/ruang-perspektif/OpiniCard";
 import OpiniSubmissionCTA from "@/components/ruang-perspektif/OpiniSubmissionCTA";
 import { getPublicOpinions, getFeaturedPublicOpinion } from "@/lib/services/ruang-perspektif";
+import { getCategoriesByModul } from "@/lib/services/kategori";
+import { mergeKategoriTabs } from "@/lib/utils/kategori";
 
 export const metadata: Metadata = {
   title: "Ruang Perspektif | MIM PK Dimoro",
   description: "Kolom pemikiran, opini edukatif, dan suara komunitas guru serta orang tua siswa MIM PK Dimoro.",
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function RuangPerspektifPage({
   searchParams,
 }: {
-  searchParams: Promise<{ peran?: string; search?: string }>;
+  searchParams: Promise<{ peran?: string; kategori?: string; search?: string }>;
 }) {
-  const { peran, search } = await searchParams;
-  const [opinions, featured] = await Promise.all([
-    getPublicOpinions({ peran, search }),
+  const { peran, kategori, search } = await searchParams;
+  const [opinions, featured, categories] = await Promise.all([
+    getPublicOpinions({ peran, kategori, search }),
     getFeaturedPublicOpinion(),
+    getCategoriesByModul("ruang_perspektif"),
   ]);
+
+  const usedCategories = opinions.map((item) => item.kategori);
+  if (kategori && kategori !== "semua") {
+    usedCategories.push(kategori);
+  }
+  const kategoriList = mergeKategoriTabs(categories, usedCategories);
 
   return (
     <main className="min-h-screen">
@@ -29,7 +40,7 @@ export default async function RuangPerspektifPage({
       {featured && <OpiniFeaturedSpotlight item={featured} />}
 
       <section id="koleksi-opini" className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="flex flex-col gap-4 mb-6">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-foreground tracking-tight">
               Arsip Opini Komunitas
@@ -38,7 +49,7 @@ export default async function RuangPerspektifPage({
               Menampilkan {opinions.length} gagasan terkurasi
             </p>
           </div>
-          <OpiniFilterTabs />
+          <OpiniFilterTabs kategoriList={kategoriList} />
         </div>
 
         {opinions.length === 0 ? (

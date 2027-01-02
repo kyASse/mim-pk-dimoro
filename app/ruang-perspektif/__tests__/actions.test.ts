@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { submitOpiniAction } from "../actions";
 import { createClient } from "@/lib/supabase/server";
+import { isValidActiveCategoryForModul } from "@/lib/services/kategori";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -10,6 +11,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
 }));
 
+vi.mock("@/lib/services/kategori", () => ({
+  isValidActiveCategoryForModul: vi.fn(),
+}));
+
 const VALID_ARTICLE_CONTENT = `Pendidikan karakter anak tidak cukup hanya disampaikan melalui teori dan ceramah di kelas. Anak-anak adalah peniru yang sangat ulung. Mereka memperhatikan setiap gerak-gerik, tutur kata, dan perilaku orang dewasa di sekitar mereka, baik itu guru di sekolah maupun orang tua di rumah. Oleh karena itu, keteladanan nyata menjadi kunci utama dalam pembentukan akhlak mulia siswa madrasah kita tercinta.
 
 Di MIM PK Dimoro, kami membiasakan nilai-nilai islami mulai dari senyum, sapa, salam, hingga pelaksanaan ibadah salat dhuha berjamaah setiap pagi. Melalui pembiasaan yang konsisten ini, anak-anak belajar merasakan manisnya beribadah dan berbuat baik tanpa merasa terbebani atau dipaksa oleh siapapun. Kerja sama antara rumah dan madrasah sangat diperlukan agar nilai-nilai kebaikan yang ditanamkan di sekolah terus berlanjut di rumah. Mari bersama-sama menjadi cermin kebaikan bagi putra-putri kita menuju generasi yang berakhlak mulia dan berprestasi tinggi.`;
@@ -17,6 +22,7 @@ Di MIM PK Dimoro, kami membiasakan nilai-nilai islami mulai dari senyum, sapa, s
 describe("submitOpiniAction", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(isValidActiveCategoryForModul).mockResolvedValue(true);
   });
 
   it("should fail if bot fills honeypot field", async () => {
@@ -231,5 +237,123 @@ describe("submitOpiniAction", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toBe("Network connection crashed");
+  });
+
+  it("should accept a new active dynamic category from master_kategori", async () => {
+    const mockInsert = vi.fn().mockResolvedValue({ error: null });
+    const mockSupabase = {
+      from: vi.fn().mockReturnValue({
+        insert: mockInsert,
+      }),
+      storage: {
+        from: vi.fn(),
+      },
+    };
+    vi.mocked(createClient).mockResolvedValue(
+      mockSupabase as unknown as Awaited<ReturnType<typeof createClient>>,
+    );
+    vi.mocked(isValidActiveCategoryForModul).mockResolvedValueOnce(true);
+
+    const formData = new FormData();
+    formData.append("nama_penulis", "Ust. Abdullah");
+    formData.append("peran_penulis", "guru");
+    formData.append("keterangan_peran", "Guru PAI Kelas 5");
+    formData.append("kontak_wa", "081234567890");
+    formData.append("judul", "Integrasi Teknologi Pendidikan yang Ramah Anak di Madrasah");
+    formData.append("kategori", "Teknologi Pendidikan");
+    formData.append(
+      "ringkasan",
+      "Pemanfaatan perangkat digital secara terarah membantu guru menghadirkan pembelajaran kontekstual.",
+    );
+    formData.append("isi_lengkap", VALID_ARTICLE_CONTENT);
+
+    const result = await submitOpiniAction(formData);
+
+    expect(result.success).toBe(true);
+    expect(isValidActiveCategoryForModul).toHaveBeenCalledWith(
+      "ruang_perspektif",
+      "Teknologi Pendidikan",
+    );
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kategori: "Teknologi Pendidikan",
+      }),
+    );
+  });
+
+  it("should reject arbitrary category that is not active in master_kategori", async () => {
+    vi.mocked(isValidActiveCategoryForModul).mockResolvedValueOnce(false);
+
+    const formData = new FormData();
+    formData.append("nama_penulis", "Ust. Abdullah");
+    formData.append("peran_penulis", "guru");
+    formData.append("keterangan_peran", "Guru PAI Kelas 5");
+    formData.append("kontak_wa", "081234567890");
+    formData.append("judul", "Eksperimen Mengirim Kategori Sembarangan dari Klien");
+    formData.append("kategori", "Kategori Arbitrer");
+    formData.append(
+      "ringkasan",
+      "Ringkasan valid untuk menguji penolakan kategori arbitrer di server action.",
+    );
+    formData.append("isi_lengkap", VALID_ARTICLE_CONTENT);
+
+    const result = await submitOpiniAction(formData);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Kategori opini tidak valid atau sudah tidak aktif.");
+    expect(isValidActiveCategoryForModul).toHaveBeenCalledWith(
+      "ruang_perspektif",
+      "Kategori Arbitrer",
+    );
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("should reject inactive category (is_active: false) even if previously valid", async () => {
+    vi.mocked(isValidActiveCategoryForModul).mockResolvedValueOnce(false);
+
+    const formData = new FormData();
+    formData.append("nama_penulis", "Ust. Abdullah");
+    formData.append("peran_penulis", "guru");
+    formData.append("keterangan_peran", "Guru PAI Kelas 5");
+    formData.append("kontak_wa", "081234567890");
+    formData.append("judul", "Menulis dengan Kategori yang Sudah Dinonaktifkan Admin");
+    formData.append("kategori", "Opini Bebas");
+    formData.append(
+      "ringkasan",
+      "Ringkasan valid untuk menguji penolakan kategori yang baru dinonaktifkan.",
+    );
+    formData.append("isi_lengkap", VALID_ARTICLE_CONTENT);
+
+    const result = await submitOpiniAction(formData);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Kategori opini tidak valid atau sudah tidak aktif.");
+    expect(isValidActiveCategoryForModul).toHaveBeenCalledWith(
+      "ruang_perspektif",
+      "Opini Bebas",
+    );
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("should reject blank or whitespace-only category via schema validation", async () => {
+    const formData = new FormData();
+    formData.append("nama_penulis", "Ust. Abdullah");
+    formData.append("peran_penulis", "guru");
+    formData.append("keterangan_peran", "Guru PAI Kelas 5");
+    formData.append("kontak_wa", "081234567890");
+    formData.append("judul", "Menguji Kategori Kosong Pada Formulir Pengiriman");
+    formData.append("kategori", "   ");
+    formData.append(
+      "ringkasan",
+      "Ringkasan valid untuk menguji validasi skema pada kategori kosong.",
+    );
+    formData.append("isi_lengkap", VALID_ARTICLE_CONTENT);
+
+    const result = await submitOpiniAction(formData);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Pilih kategori opini yang valid");
+    expect(isValidActiveCategoryForModul).not.toHaveBeenCalled();
+    expect(createClient).not.toHaveBeenCalled();
   });
 });

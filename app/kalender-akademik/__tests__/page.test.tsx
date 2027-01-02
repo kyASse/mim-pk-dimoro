@@ -61,15 +61,31 @@ describe('Public Kalender Akademik Page (app/kalender-akademik/page.tsx)', () =>
     },
   ];
 
-  const setupMockSupabase = (data: any[] | null, error: any = null) => {
+  const setupMockSupabase = (
+    data: any[] | null,
+    error: any = null,
+    kategoriData: any[] | null = [],
+    kategoriError: any = null
+  ) => {
     const orderMock = vi.fn().mockResolvedValue({ data, error });
     const selectMock = vi.fn().mockReturnValue({ order: orderMock });
-    const fromMock = vi.fn().mockReturnValue({ select: selectMock });
+
+    const kategoriEqMock = vi.fn().mockResolvedValue({ data: kategoriData, error: kategoriError });
+    const kategoriSelectMock = vi.fn().mockReturnValue({ eq: kategoriEqMock });
+
+    const fromMock = vi.fn((table: string) => {
+      if (table === 'master_kategori') {
+        return { select: kategoriSelectMock };
+      }
+      return { select: selectMock };
+    });
 
     const mockSupabase = {
       from: fromMock,
       selectMock,
       orderMock,
+      kategoriSelectMock,
+      kategoriEqMock,
     };
 
     vi.mocked(createClient).mockResolvedValue(mockSupabase as any);
@@ -180,6 +196,58 @@ describe('Public Kalender Akademik Page (app/kalender-akademik/page.tsx)', () =>
       // Check that events are passed to KalenderAkademik component
       const matches = screen.getAllByText('Upacara Kemerdekaan RI ke-80');
       expect(matches.length).toBeGreaterThan(0);
+    });
+
+    it('fetches master_kategori for kalender and renders custom category token classes and dot color', async () => {
+      const customEvents = [
+        {
+          id: 10,
+          judul: 'Kajian Tahfidz Akbar',
+          tanggal: '2025-08-20',
+          kategori: 'Tahfidz & Kajian',
+          deskripsi: 'Kajian rutin pagi bersama wali murid.',
+          waktu: '07:00 - 08:30 WIB',
+        },
+      ];
+      const customCategories = [
+        {
+          id: 'cat-tahfidz',
+          modul: 'kalender',
+          nama: 'Tahfidz & Kajian',
+          slug: 'tahfidz-kajian',
+          warna: '#0f766e',
+          color_token: 'teal',
+          urutan: 1,
+          is_active: true,
+        },
+      ];
+
+      const mockSupabase = setupMockSupabase(customEvents, null, customCategories);
+
+      const jsx = await KalenderAkademikPage();
+      render(jsx);
+
+      expect(mockSupabase.from).toHaveBeenCalledWith('master_kategori');
+      expect(mockSupabase.kategoriEqMock).toHaveBeenCalledWith('modul', 'kalender');
+
+      const categoryLabels = screen.getAllByText('Tahfidz & Kajian');
+      const badge = categoryLabels
+        .map((el) => el.closest('span.border'))
+        .find((el): el is HTMLElement => el !== null);
+
+      expect(badge).toBeDefined();
+      expect(badge).toHaveClass(
+        'bg-teal-50',
+        'border-teal-200',
+        'text-teal-900',
+        'dark:bg-teal-950/40',
+        'dark:border-teal-900/60',
+        'dark:text-teal-200'
+      );
+
+      const dot = badge!.querySelector('span.rounded-full');
+      expect(dot).not.toBeNull();
+      expect(dot).toHaveStyle({ backgroundColor: '#0f766e' });
     });
   });
 

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import EditForm from "../EditForm";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 interface PageProps {
     params: Promise<{ id: string }>;
@@ -20,11 +21,14 @@ export default async function EditBeritaPage({ params }: PageProps) {
     return redirect("/admin/berita");
   }
 
-  const { data: berita, error } = await supabase
-    .from("berita")
-    .select("*")
-    .eq("id", beritaId)
-    .single();
+  const [{ data: berita, error }, categories] = await Promise.all([
+    supabase
+      .from("berita")
+      .select("*")
+      .eq("id", beritaId)
+      .single(),
+    getCategoriesByModul('berita', { includeInactive: true }),
+  ]);
 
   if (error || !berita) {
     console.error("Gagal menemukan berita dengan ID:", beritaId, error);
@@ -53,7 +57,7 @@ export default async function EditBeritaPage({ params }: PageProps) {
       </div>
 
       {/* Form */}
-      <EditForm berita={berita} />
+      <EditForm berita={berita} categories={categories} />
     </div>
   );
 }

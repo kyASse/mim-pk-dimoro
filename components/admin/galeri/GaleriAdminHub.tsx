@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -13,8 +13,6 @@ import {
   BookOpen,
   Heart,
   Trophy,
-  ExternalLink,
-  Layers,
   Maximize2,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,57 +27,89 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import GaleriCard, { GaleriItem, getCategoryBadgeClass } from './GaleriCard';
+import GaleriCard, {
+  GaleriItem,
+  buildDefaultGaleriCategories,
+  getCategoryBadgeClass,
+} from './GaleriCard';
 import GaleriPreviewDialog from './GaleriPreviewDialog';
 import EditImageButton from '@/app/admin/galeri/EditImageButton';
 import DeleteImageButton from '@/app/admin/galeri/DeleteImageButton';
+import {
+  mergeKategoriTabs,
+  sortKategoriItems,
+  type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 import { cn } from '@/lib/utils';
-
-export const KATEGORI_TABS = [
-  'Semua',
-  'Kegiatan Belajar',
-  'Bermain',
-  'Seni & Kreativitas',
-  'Ibadah',
-  'Acara Khusus',
-] as const;
 
 interface GaleriAdminHubProps {
   items: GaleriItem[];
+  initialCategories?: MasterKategoriRecord[];
 }
 
-export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
+export default function GaleriAdminHub({
+  items,
+  initialCategories,
+}: GaleriAdminHubProps) {
+  const [categories, setCategories] = useState<MasterKategoriRecord[]>(() =>
+    initialCategories !== undefined
+      ? sortKategoriItems(initialCategories)
+      : buildDefaultGaleriCategories(),
+  );
   const [selectedKategori, setSelectedKategori] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [previewItem, setPreviewItem] = useState<GaleriItem | null>(null);
 
+  useEffect(() => {
+    if (initialCategories !== undefined) {
+      setCategories(sortKategoriItems(initialCategories));
+    }
+  }, [initialCategories]);
+
+  const tabs = useMemo(
+    () => [
+      'Semua',
+      ...mergeKategoriTabs(
+        categories,
+        items.map((i) => i.kategori),
+      ),
+    ],
+    [categories, items],
+  );
+
   // 1. Metric stats computation from the full dataset
   const stats = useMemo(() => {
     const total = items.length;
-    const belajar = items.filter((i) => i.kategori === 'Kegiatan Belajar').length;
-    const ibadah = items.filter((i) => i.kategori === 'Ibadah').length;
-    const acaraKreativitas = items.filter(
-      (i) =>
-        i.kategori === 'Acara Khusus' ||
-        i.kategori === 'Seni & Kreativitas' ||
-        i.kategori === 'Bermain'
+    const belajar = items.filter(
+      (i) => i.kategori?.trim().toLowerCase() === 'kegiatan belajar',
     ).length;
+    const ibadah = items.filter(
+      (i) => i.kategori?.trim().toLowerCase() === 'ibadah',
+    ).length;
+    const acaraKreativitas = items.filter((i) => {
+      const normalized = i.kategori?.trim().toLowerCase();
+      return normalized !== 'kegiatan belajar' && normalized !== 'ibadah';
+    }).length;
 
     return { total, belajar, ibadah, acaraKreativitas };
   }, [items]);
 
   // 2. Filtered list based on category & search query
   const filteredItems = useMemo(() => {
+    const normalizedSelected = selectedKategori.trim().toLowerCase();
     return items.filter((item) => {
       // Category filter
-      if (selectedKategori !== 'Semua' && item.kategori !== selectedKategori) {
+      if (
+        normalizedSelected !== 'semua' &&
+        (item.kategori?.trim().toLowerCase() ?? '') !== normalizedSelected
+      ) {
         return false;
       }
 
       // Search filter (keterangan)
       if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
+        const query = searchQuery.trim().toLowerCase();
         const matchesCaption = item.keterangan?.toLowerCase().includes(query);
         const matchesCategory = item.kategori?.toLowerCase().includes(query);
         if (!matchesCaption && !matchesCategory) {
@@ -96,6 +126,8 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
     setSearchQuery('');
   };
 
+  const normalizedSelected = selectedKategori.trim().toLowerCase();
+
   return (
     <div className="space-y-6">
       {/* 1. Summary Metric Highlights Cards */}
@@ -105,7 +137,7 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
           onClick={() => setSelectedKategori('Semua')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-primary/50',
-            selectedKategori === 'Semua'
+            normalizedSelected === 'semua'
               ? 'border-primary/60 bg-primary/5 dark:bg-primary/10'
               : 'border-border/80 bg-card'
           )}
@@ -131,7 +163,7 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
           onClick={() => setSelectedKategori('Kegiatan Belajar')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-sky-500/50',
-            selectedKategori === 'Kegiatan Belajar'
+            normalizedSelected === 'kegiatan belajar'
               ? 'border-sky-500/60 bg-sky-500/5 dark:bg-sky-500/10'
               : 'border-border/80 bg-card'
           )}
@@ -157,7 +189,7 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
           onClick={() => setSelectedKategori('Ibadah')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-emerald-500/50',
-            selectedKategori === 'Ibadah'
+            normalizedSelected === 'ibadah'
               ? 'border-emerald-500/60 bg-emerald-500/5 dark:bg-emerald-500/10'
               : 'border-border/80 bg-card'
           )}
@@ -183,7 +215,7 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
           onClick={() => setSelectedKategori('Acara Khusus')}
           className={cn(
             'cursor-pointer transition-all border shadow-xs hover:border-amber-500/50',
-            selectedKategori === 'Acara Khusus'
+            normalizedSelected === 'acara khusus'
               ? 'border-amber-500/60 bg-amber-500/5 dark:bg-amber-500/10'
               : 'border-border/80 bg-card'
           )}
@@ -209,12 +241,15 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
       <div className="space-y-3">
         {/* Category Swipeable Pill Tabs */}
         <div className="flex items-center gap-1.5 p-1 bg-muted/60 dark:bg-muted/30 border border-border/60 rounded-xl overflow-x-auto scrollbar-none">
-          {KATEGORI_TABS.map((kat) => {
-            const isActive = selectedKategori === kat;
+          {tabs.map((kat) => {
+            const normalizedKat = kat.trim().toLowerCase();
+            const isActive = selectedKategori.trim().toLowerCase() === normalizedKat;
             const count =
-              kat === 'Semua'
+              normalizedKat === 'semua'
                 ? items.length
-                : items.filter((i) => i.kategori === kat).length;
+                : items.filter(
+                    (i) => (i.kategori?.trim().toLowerCase() ?? '') === normalizedKat,
+                  ).length;
 
             return (
               <Button
@@ -327,6 +362,8 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
               <GaleriCard
                 key={item.id}
                 item={item}
+                categories={categories}
+                onCategoriesChange={setCategories}
                 onPreview={(selected) => setPreviewItem(selected)}
               />
             ))}
@@ -370,7 +407,10 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
                       {item.kategori ? (
                         <Badge
                           variant="outline"
-                          className={cn('text-[11px] font-semibold', getCategoryBadgeClass(item.kategori))}
+                          className={cn(
+                            'text-[11px] font-semibold',
+                            getCategoryBadgeClass(item.kategori, categories),
+                          )}
                         >
                           {item.kategori}
                         </Badge>
@@ -385,6 +425,8 @@ export default function GaleriAdminHub({ items }: GaleriAdminHubProps) {
                           imageUrl={item.image_url}
                           keterangan={item.keterangan}
                           kategori={item.kategori}
+                          categories={categories}
+                          onCategoriesChange={setCategories}
                         />
                         <DeleteImageButton galeriId={item.id} imageUrl={item.image_url} />
                       </div>

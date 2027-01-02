@@ -2,10 +2,12 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, ExternalLink, ChevronRight, Home, ArrowLeft } from "lucide-react";
+import { Plus, ExternalLink, ChevronRight, Home, ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import KalenderManagement, { type KegiatanAkademik } from "@/components/admin/kalender/KalenderManagement";
+import AcademicYearDownloadDialog from "@/components/kalender/AcademicYearDownloadDialog";
 import { SCHOOL_NAME } from "@/lib/school-config";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +21,13 @@ export default async function KelolaKalenderPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return redirect('/auth/login');
 
-    const { data: kegiatanData, error } = await supabase
-        .from('kalender_akademik')
-        .select('*')
-        .order('tanggal', { ascending: true });
+    const [{ data: kegiatanData, error }, categories] = await Promise.all([
+        supabase
+            .from('kalender_akademik')
+            .select('*')
+            .order('tanggal', { ascending: true }),
+        getCategoriesByModul('kalender', { includeInactive: true }),
+    ]);
 
     if (error) {
         console.error('Error fetching kalender akademik:', error);
@@ -67,7 +72,13 @@ export default async function KelolaKalenderPage() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                    <AcademicYearDownloadDialog
+                        events={kegiatan}
+                        source="admin"
+                        triggerClassName="flex-1 sm:flex-initial sm:h-10 rounded-xl px-3.5 text-xs sm:text-sm"
+                    />
+
                     <Button
                         variant="outline"
                         asChild
@@ -76,6 +87,17 @@ export default async function KelolaKalenderPage() {
                         <Link href="/kalender-akademik" target="_blank" rel="noopener noreferrer">
                             <ExternalLink className="w-4 h-4 mr-1.5 text-muted-foreground" />
                             <span>Lihat Publik</span>
+                        </Link>
+                    </Button>
+
+                    <Button
+                        variant="outline"
+                        asChild
+                        className="flex-1 sm:flex-initial h-10 rounded-xl border-border/80 text-foreground hover:bg-muted text-xs sm:text-sm font-medium"
+                    >
+                        <Link href="/admin/kalender/import">
+                            <FileSpreadsheet className="w-4 h-4 mr-1.5 text-muted-foreground" />
+                            <span>Import Excel</span>
                         </Link>
                     </Button>
 
@@ -92,7 +114,7 @@ export default async function KelolaKalenderPage() {
             </div>
 
             {/* Main Interactive Management View */}
-            <KalenderManagement initialKegiatan={kegiatan} />
+            <KalenderManagement initialKegiatan={kegiatan} categories={categories} />
         </div>
     );
 }

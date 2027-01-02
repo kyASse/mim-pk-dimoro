@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getCategoriesByModul } from '@/lib/services/kategori';
 import { Button } from '@/components/ui/button';
 import GaleriAdminHub from '@/components/admin/galeri/GaleriAdminHub';
 
@@ -21,10 +22,15 @@ export default async function KelolaGaleriPage() {
   } = await supabase.auth.getUser();
   if (!user) return redirect('/auth/login');
 
-  const { data: galeri, error } = await supabase
-    .from('galeri')
-    .select('*')
-    .order('created_at', { ascending: false });
+  const [galeriResult, categories] = await Promise.all([
+    supabase
+      .from('galeri')
+      .select('*')
+      .order('created_at', { ascending: false }),
+    getCategoriesByModul('galeri', { includeInactive: true }),
+  ]);
+
+  const { data: galeri, error } = galeriResult;
 
   if (error) {
     console.error('Error fetching galeri:', error);
@@ -85,7 +91,7 @@ export default async function KelolaGaleriPage() {
       </div>
 
       {/* Main Interactive Hub */}
-      <GaleriAdminHub items={galeri || []} />
+      <GaleriAdminHub items={galeri || []} initialCategories={categories} />
     </div>
   );
 }

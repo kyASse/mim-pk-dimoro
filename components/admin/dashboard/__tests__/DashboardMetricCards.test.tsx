@@ -48,7 +48,8 @@ describe('DashboardMetricCards Component', () => {
     // Card 2: Siswa Aktif
     expect(screen.getByText('Total Siswa Aktif')).toBeInTheDocument();
     expect(screen.getByText('312')).toBeInTheDocument();
-    expect(screen.getByText(/12 Rombel/i)).toBeInTheDocument();
+    expect(screen.getByText('12 Rombel Aktif')).toBeInTheDocument();
+    expect(screen.queryByText(/1A - 6B/i)).not.toBeInTheDocument();
 
     // Card 3: Kehadiran Hari Ini
     expect(screen.getByText('Rekap Kehadiran Hari Ini')).toBeInTheDocument();

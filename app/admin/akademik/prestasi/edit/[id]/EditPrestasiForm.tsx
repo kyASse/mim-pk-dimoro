@@ -13,12 +13,15 @@ import Image from "next/image";
 import { useActionState } from 'react';
 import { toast } from 'sonner';
 import { TINGKAT_PRESTASI_OPTIONS, getTingkatBadgeClasses } from "@/lib/constants/prestasi";
+import { DynamicCategoryCombobox } from "@/components/admin/shared/DynamicCategoryCombobox";
+import type { MasterKategoriRecord } from "@/lib/utils/kategori";
 
 type Prestasi = {
     id: number;
     tahun: number | null;
     nama_prestasi: string | null;
     tingkat: string | null;
+    kategori?: string | null;
     nama_siswa: string | null;
     deskripsi: string | null;
     dokumentasi_url: string | null; 
@@ -27,19 +30,21 @@ type Prestasi = {
 type Props = {
     prestasi: Prestasi;
     imageUrl: string | null;
+    categories?: MasterKategoriRecord[];
 };
 
-export default function EditPrestasiForm({ prestasi, imageUrl }: Props) {
+export default function EditPrestasiForm({ prestasi, imageUrl, categories }: Props) {
     const [selectedTingkat, setSelectedTingkat] = useState<string>(prestasi.tingkat || 'Kabupaten');
+    const [selectedKategori, setSelectedKategori] = useState<string>(prestasi.kategori || '');
 
-    const [_textFormState, textFormAction] = useActionState(async (_: any, formData: FormData) => {
+    const [_textFormState, textFormAction] = useActionState(async (_: unknown, formData: FormData) => {
         const result = await updatePrestasiAction(prestasi.id, formData);
         if (result.success) toast.success("Informasi prestasi berhasil diperbarui.");
         else toast.error(result.message);
         return result;
     }, { success: false, message: "" });
     
-    const [_imageFormState, imageFormAction] = useActionState(async (_: any, formData: FormData) => {
+    const [_imageFormState, imageFormAction] = useActionState(async (_: unknown, formData: FormData) => {
         toast.info("Mengunggah gambar...");
         const result = await updatePrestasiAction(prestasi.id, formData);
         if (result.success) toast.success("Gambar berhasil diunggah/diganti.");
@@ -47,7 +52,7 @@ export default function EditPrestasiForm({ prestasi, imageUrl }: Props) {
         return result;
     }, { success: false, message: "" });
     
-    const [_deleteImageState, deleteImageAction] = useActionState(async (_: any, formData: FormData) => {
+    const [_deleteImageState, deleteImageAction] = useActionState(async (_: unknown, formData: FormData) => {
         const result = await updatePrestasiAction(prestasi.id, formData);
         if (result.success) toast.success("Gambar berhasil dihapus.");
         else toast.error(result.message);
@@ -106,6 +111,22 @@ export default function EditPrestasiForm({ prestasi, imageUrl }: Props) {
                                     })}
                                 </div>
                             </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="kategori" className="text-xs font-semibold text-foreground">
+                                Kategori Prestasi (Opsional)
+                            </Label>
+                            <DynamicCategoryCombobox
+                                id="kategori"
+                                name="kategori"
+                                modul="prestasi"
+                                value={selectedKategori}
+                                onChange={setSelectedKategori}
+                                categories={categories}
+                                allowClear
+                                placeholder="Pilih kategori prestasi (opsional)"
+                            />
                         </div>
 
                         <div className="space-y-2">

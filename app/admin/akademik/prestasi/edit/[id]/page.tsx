@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, ChevronRight, Home, Trophy } from "lucide-react";
 import EditPrestasiForm from "./EditPrestasiForm";
 import { SCHOOL_NAME } from "@/lib/school-config";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +29,14 @@ export default async function EditPrestasiPage({ params }: PageProps) {
         return redirect('/admin/akademik/prestasi');
     }
 
-    const { data: prestasi, error } = await supabase
-        .from('prestasi')
-        .select('*')
-        .eq('id', prestasiId)
-        .single();
+    const [{ data: prestasi, error }, categories] = await Promise.all([
+        supabase
+            .from('prestasi')
+            .select('*')
+            .eq('id', prestasiId)
+            .single(),
+        getCategoriesByModul('prestasi', { includeInactive: true }),
+    ]);
     
     if (error || !prestasi) {
         console.error('Error fetching prestasi:', error);
@@ -110,7 +114,7 @@ export default async function EditPrestasiPage({ params }: PageProps) {
                 </div>
             </div>
 
-            <EditPrestasiForm prestasi={prestasi} imageUrl={imageUrl} />
+            <EditPrestasiForm prestasi={prestasi} imageUrl={imageUrl} categories={categories} />
         </div>
     );
 }

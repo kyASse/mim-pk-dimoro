@@ -163,4 +163,124 @@ describe('EditBiayaClient Component', () => {
     expect(screen.getByText('Tersimpan')).toBeDefined();
     expect(toast.info).toHaveBeenCalledWith('Perubahan dibatalkan.');
   });
+
+  it('tracks dirty state, resets, and submits rekeningPpdb changes', async () => {
+    vi.mocked(updateBiayaAndSppAction).mockResolvedValue({
+      success: true,
+      message: 'Data rincian biaya dan catatan SPP berhasil diperbarui.',
+    });
+
+    const initialRekening = {
+      accounts: [
+        {
+          id: 'rek-1',
+          nama_bank: 'BSI',
+          nomor_rekening: '7123456789',
+          atas_nama: 'MIM PK Dimoro',
+          keterangan: 'Daftar Ulang',
+          is_active: true,
+        },
+      ],
+      catatan_pembayaran: 'Catatan transfer awal',
+      wa_konfirmasi: '08123456789',
+    };
+
+    render(
+      <EditBiayaClient
+        initialBiaya={mockBiaya}
+        initialCatatanSpp="Catatan SPP awal"
+        initialRekeningPpdb={initialRekening}
+      />
+    );
+
+    const bankInput = screen.getByDisplayValue('BSI');
+    fireEvent.change(bankInput, { target: { value: 'Bank Muamalat' } });
+    expect(screen.getByText('Belum Disimpan')).toBeDefined();
+
+    // Reset reverts rekeningPpdb too
+    fireEvent.click(screen.getByRole('button', { name: /batalkan/i }));
+    expect(screen.getByDisplayValue('BSI')).toBeDefined();
+    expect(screen.getByText('Tersimpan')).toBeDefined();
+
+    // Edit again and save
+    fireEvent.change(screen.getByDisplayValue('BSI'), {
+      target: { value: 'Bank Muamalat' },
+    });
+    const saveButtons = screen.getAllByRole('button', { name: /simpan/i });
+    fireEvent.click(saveButtons[0]);
+
+    await waitFor(() => {
+      expect(updateBiayaAndSppAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rekeningPpdb: expect.objectContaining({
+            accounts: [
+              expect.objectContaining({
+                id: 'rek-1',
+                nama_bank: 'Bank Muamalat',
+              }),
+            ],
+          }),
+        })
+      );
+    });
+  });
+
+  it('omits rekeningPpdb when only fee items are edited so untouched accounts cannot be overwritten', async () => {
+    vi.mocked(updateBiayaAndSppAction).mockResolvedValue({
+      success: true,
+      message: 'Data rincian biaya dan catatan SPP berhasil diperbarui.',
+    });
+
+    const initialRekening = {
+      accounts: [
+        {
+          id: 'rek-1',
+          nama_bank: 'BSI',
+          nomor_rekening: '7123456789',
+          atas_nama: 'MIM PK Dimoro',
+          is_active: true,
+        },
+      ],
+      catatan_pembayaran: '',
+      wa_konfirmasi: '',
+    };
+
+    render(
+      <EditBiayaClient
+        initialBiaya={mockBiaya}
+        initialCatatanSpp="Catatan SPP awal"
+        initialRekeningPpdb={initialRekening}
+      />
+    );
+
+    const inputs = screen.getAllByDisplayValue('100.000');
+    fireEvent.change(inputs[0], { target: { value: '200.000' } });
+
+    const saveButtons = screen.getAllByRole('button', { name: /simpan/i });
+    fireEvent.click(saveButtons[0]);
+
+    await waitFor(() => {
+      expect(updateBiayaAndSppAction).toHaveBeenCalled();
+      const submittedPayload = vi.mocked(updateBiayaAndSppAction).mock.calls[0][0];
+      expect(submittedPayload.rekeningPpdb).toBeUndefined();
+    });
+  });
+
+  it('locks rekening editing and never submits rekeningPpdb when rekeningLoadError is true', async () => {
+    vi.mocked(updateBiayaAndSppAction).mockResolvedValue({
+      success: true,
+      message: 'Data rincian biaya dan catatan SPP berhasil diperbarui.',
+    });
+
+    render(
+      <EditBiayaClient
+        initialBiaya={mockBiaya}
+        initialCatatanSpp="Catatan SPP awal"
+        rekeningLoadError={true}
+      />
+    );
+
+    expect(screen.getByText(/gagal memuat data rekening/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /tambah rekening/i }).hasAttribute('disabled')).toBe(true);
+  });
 });

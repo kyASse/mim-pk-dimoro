@@ -2,7 +2,8 @@
 
 import React from 'react';
 import type { CalendarEvent } from '@/lib/utils/calendar-query';
-import { getCategoryConfig } from '@/lib/constants/calendar';
+import { getCategoryBadgeClasses, getCategoryConfig } from '@/lib/constants/calendar';
+import type { MasterKategoriRecord } from '@/lib/utils/kategori';
 import { createGoogleCalendarUrl, downloadICalFile } from '@/lib/utils/calendar-export';
 import { Calendar, Clock, CalendarRange, ExternalLink, Download, SearchX, RotateCcw } from 'lucide-react';
 
@@ -10,6 +11,7 @@ export interface CalendarAgendaViewProps {
   events: CalendarEvent[];
   onSelectEvent?: (event: CalendarEvent) => void;
   onResetFilter?: () => void;
+  masterCategories?: MasterKategoriRecord[];
 }
 
 const bulanIndonesiaShort = [
@@ -40,6 +42,7 @@ export default function CalendarAgendaView({
   events,
   onSelectEvent,
   onResetFilter,
+  masterCategories,
 }: CalendarAgendaViewProps) {
   // Empty state
   if (events.length === 0) {
@@ -113,7 +116,8 @@ export default function CalendarAgendaView({
               const dayNum = eventDate.getDate();
               const monthShort = bulanIndonesiaShort[eventDate.getMonth()];
               const dayName = namaHari[eventDate.getDay()];
-              const catConfig = getCategoryConfig(event.kategori);
+              const catConfig = getCategoryConfig(event.kategori, masterCategories);
+              const badgeClasses = getCategoryBadgeClasses(event.kategori, masterCategories);
               const dateRangeText = formatRangeDates(event.tanggal, event.tanggal_berakhir);
               const gcalUrl = createGoogleCalendarUrl(event);
 
@@ -143,7 +147,7 @@ export default function CalendarAgendaView({
                         {/* Category & Range Badges */}
                         <div className="flex flex-wrap items-center gap-1.5 mb-1">
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${catConfig.bgClass} ${catConfig.textClass} ${catConfig.borderClass}`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${badgeClasses}`}
                           >
                             <span
                               className="w-1.5 h-1.5 rounded-full shrink-0"

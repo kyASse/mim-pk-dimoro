@@ -5,18 +5,28 @@ import type { CalendarEvent } from '@/lib/utils/calendar-query';
 import { fetchCalendarEvents } from '@/lib/utils/calendar-query';
 import { downloadICalFile } from '@/lib/utils/calendar-export';
 import { availableCategories } from '@/lib/constants/calendar';
+import {
+  isKategoriActive,
+  sortKategoriItems,
+  type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
 
 import CalendarHeaderBar from './CalendarHeaderBar';
 import UpcomingEventsSection from './UpcomingEventsSection';
 import CalendarGridView from './CalendarGridView';
 import CalendarAgendaView from './CalendarAgendaView';
 import EventDetailModal from './EventDetailModal';
+import AcademicYearDownloadDialog from './AcademicYearDownloadDialog';
 
 export interface KalenderAkademikProps {
   initialEvents?: CalendarEvent[];
+  initialCategories?: MasterKategoriRecord[];
 }
 
-export default function KalenderAkademik({ initialEvents }: KalenderAkademikProps) {
+export default function KalenderAkademik({
+  initialEvents,
+  initialCategories,
+}: KalenderAkademikProps) {
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [events, setEvents] = useState<CalendarEvent[]>(() => initialEvents || []);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -57,18 +67,36 @@ export default function KalenderAkademik({ initialEvents }: KalenderAkademikProp
     };
   }, [currentDate, initialEvents]);
 
-  // Compute unique categories present in events, falling back to availableCategories
+  // Compute unique categories present in events ordered by master_kategori.urutan,
+  // falling back to active initialCategories or availableCategories when empty
   const categories = useMemo(() => {
     const set = new Set<string>();
     events.forEach((ev) => {
-      if (ev.kategori) set.add(ev.kategori);
+      if (ev.kategori?.trim()) set.add(ev.kategori);
     });
-    // Add default school categories if none
     if (set.size === 0) {
-      availableCategories.forEach((c) => set.add(c));
+      if (initialCategories && initialCategories.length > 0) {
+        return sortKategoriItems(initialCategories.filter(isKategoriActive)).map(
+          (item) => item.nama
+        );
+      }
+      return availableCategories;
     }
-    return Array.from(set);
-  }, [events]);
+
+    const orderMap = new Map<string, number>();
+    if (initialCategories && initialCategories.length > 0) {
+      initialCategories.forEach((item) => {
+        orderMap.set(item.nama.trim().toLowerCase(), item.urutan);
+      });
+    }
+
+    return sortKategoriItems(
+      Array.from(set).map((nama) => ({
+        nama,
+        urutan: orderMap.get(nama.trim().toLowerCase()) ?? Number.MAX_SAFE_INTEGER,
+      }))
+    ).map((item) => item.nama);
+  }, [events, initialCategories]);
 
   // Filter events based on active category and search query
   const filteredEvents = useMemo(() => {
@@ -138,6 +166,7 @@ export default function KalenderAkademik({ initialEvents }: KalenderAkademikProp
       <UpcomingEventsSection
         events={filteredEvents}
         onSelectEvent={handleSelectEvent}
+        masterCategories={initialCategories}
       />
 
       {/* 2. Calendar Header Controls (Search, Categories, View Toggle, Sync) */}
@@ -150,6 +179,8 @@ export default function KalenderAkademik({ initialEvents }: KalenderAkademikProp
         onViewChange={setActiveView}
         categories={categories}
         onSyncAll={handleSyncAll}
+        downloadAction={<AcademicYearDownloadDialog events={events} source="public" />}
+        masterCategories={initialCategories}
       />
 
       {/* 3. Main Calendar View: Grid or Agenda */}
@@ -161,12 +192,14 @@ export default function KalenderAkademik({ initialEvents }: KalenderAkademikProp
           events={filteredEvents}
           selectedDate={selectedDate}
           onSelectDate={handleSelectDate}
+          masterCategories={initialCategories}
         />
       ) : (
         <CalendarAgendaView
           events={filteredEvents}
           onSelectEvent={handleSelectEvent}
           onResetFilter={handleResetFilter}
+          masterCategories={initialCategories}
         />
       )}
 
@@ -176,6 +209,7 @@ export default function KalenderAkademik({ initialEvents }: KalenderAkademikProp
         events={events}
         isOpen={isDetailModalOpen}
         onClose={() => setIsDetailModalOpen(false)}
+        masterCategories={initialCategories}
       />
     </div>
   );

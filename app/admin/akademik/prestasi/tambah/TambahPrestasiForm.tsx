@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition, useId } from 'react';
+import React, { useEffect, useState, useTransition, useId } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
@@ -19,20 +19,52 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     TINGKAT_PRESTASI_OPTIONS,
     getTingkatBadgeClasses,
 } from '@/lib/constants/prestasi';
+import {
+    DEFAULT_KATEGORI_BY_MODUL,
+    KATEGORI_COLOR_TOKENS,
+} from '@/lib/constants/kategori';
+import {
+    getKategoriBadgeClasses,
+    type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
+import { cn } from '@/lib/utils';
+import { DynamicCategoryCombobox } from '@/components/admin/shared/DynamicCategoryCombobox';
 import { createPrestasiAction } from '@/app/admin/akademik/actions';
 import { toast } from 'sonner';
 
 interface TambahPrestasiFormProps {
     defaultYear?: number;
+    categories?: MasterKategoriRecord[];
+}
+
+function resolvePrestasiKategoriBadgeClass(
+    kategori: string,
+    categories?: MasterKategoriRecord[],
+): string {
+    if (categories !== undefined) {
+        return getKategoriBadgeClasses(kategori, categories);
+    }
+
+    const normalized = kategori.trim().toLowerCase();
+    const defaultMatch = DEFAULT_KATEGORI_BY_MODUL.prestasi.find(
+        (item) => item.nama.trim().toLowerCase() === normalized,
+    );
+    if (defaultMatch) {
+        return KATEGORI_COLOR_TOKENS[defaultMatch.color_token].badgeClass;
+    }
+
+    return getKategoriBadgeClasses(kategori);
 }
 
 export default function TambahPrestasiForm({
     defaultYear = new Date().getFullYear(),
+    categories,
 }: TambahPrestasiFormProps) {
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
@@ -42,11 +74,19 @@ export default function TambahPrestasiForm({
     const [namaSiswa, setNamaSiswa] = useState<string>('');
     const [namaPrestasi, setNamaPrestasi] = useState<string>('');
     const [tingkat, setTingkat] = useState<string>('Kabupaten');
+    const [kategori, setKategori] = useState<string>('');
+    const [availableCategories, setAvailableCategories] = useState<MasterKategoriRecord[] | undefined>(
+        categories,
+    );
     const [deskripsi, setDeskripsi] = useState<string>('');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
     const fileInputId = useId();
+
+    useEffect(() => {
+        setAvailableCategories(categories);
+    }, [categories]);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -83,6 +123,9 @@ export default function TambahPrestasiForm({
         formData.append('nama_siswa', namaSiswa.trim());
         formData.append('nama_prestasi', namaPrestasi.trim());
         formData.append('tingkat', tingkat);
+        if (kategori.trim()) {
+            formData.append('kategori', kategori.trim());
+        }
         if (deskripsi.trim()) {
             formData.append('deskripsi', deskripsi.trim());
         }
@@ -166,6 +209,24 @@ export default function TambahPrestasiForm({
                                         })}
                                     </div>
                                 </div>
+                            </div>
+
+                            {/* Kategori Prestasi (Opsional) */}
+                            <div className="space-y-2">
+                                <Label htmlFor="kategori" className="text-xs font-semibold text-foreground">
+                                    Kategori Prestasi (Opsional)
+                                </Label>
+                                <DynamicCategoryCombobox
+                                    id="kategori"
+                                    name="kategori"
+                                    modul="prestasi"
+                                    value={kategori}
+                                    onChange={setKategori}
+                                    categories={availableCategories}
+                                    onCategoriesChange={setAvailableCategories}
+                                    allowClear
+                                    placeholder="Pilih kategori prestasi (opsional)"
+                                />
                             </div>
 
                             {/* Nama Siswa */}
@@ -384,6 +445,20 @@ export default function TambahPrestasiForm({
                                     {namaPrestasi.trim() || 'Judul Prestasi / Lomba'}
                                 </p>
                             </div>
+
+                            {kategori.trim() && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <Badge
+                                        variant="outline"
+                                        className={cn(
+                                            'text-xs font-medium px-2.5 py-0.5',
+                                            resolvePrestasiKategoriBadgeClass(kategori, availableCategories),
+                                        )}
+                                    >
+                                        {kategori.trim()}
+                                    </Badge>
+                                </div>
+                            )}
 
                             {deskripsi.trim() && (
                                 <p className="text-xs text-muted-foreground pt-1 leading-relaxed border-t border-border/40">

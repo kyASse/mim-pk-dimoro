@@ -17,6 +17,7 @@ import {
   User,
   FileSpreadsheet,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,11 @@ import PendaftarWhatsAppModal, {
   WhatsAppRecipient,
 } from "./PendaftarWhatsAppModal";
 import { filterPendaftarList } from "@/lib/utils/pendaftar-filter";
-import { exportToExcelEmisDapodik } from "@/lib/utils/pendaftar-export";
+import {
+  exportToCsvPendaftar,
+  exportToExcelEmisDapodik,
+} from "@/lib/utils/pendaftar-export";
+import type { BiayaSummary, RekeningPpdbContent } from "@/lib/utils/rekening-ppdb";
 
 export type PendaftarItem = {
   id: string;
@@ -96,12 +101,16 @@ export type PendaftarItem = {
 
 interface PendaftarTableProps {
   pendaftar: PendaftarItem[];
+  rekeningPpdb?: RekeningPpdbContent;
+  biayaSummary?: BiayaSummary | null;
 }
 
 const ITEMS_PER_PAGE = 10;
 
 export default function PendaftarTable({
   pendaftar: initialPendaftar,
+  rekeningPpdb,
+  biayaSummary,
 }: PendaftarTableProps) {
   const [pendaftar, setPendaftar] = useState<PendaftarItem[]>(initialPendaftar);
   const [searchQuery, setSearchQuery] = useState("");
@@ -115,6 +124,7 @@ export default function PendaftarTable({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkStatusOpen, setIsBulkStatusOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [whatsAppRecipients, setWhatsAppRecipients] = useState<
     WhatsAppRecipient[]
   >([]);
@@ -240,57 +250,29 @@ export default function PendaftarTable({
   };
 
   // Export to Excel EMIS 4.0 & Dapodik
-  const handleExportExcel = () => {
-    if (filteredPendaftar.length === 0) return;
-    exportToExcelEmisDapodik(filteredPendaftar, regIdMap);
+  const handleExportExcel = async () => {
+    if (filteredPendaftar.length === 0 || isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const ok = await exportToExcelEmisDapodik(filteredPendaftar, regIdMap);
+      if (ok) {
+        toast.success("Data PPDB berhasil diunduh (.xlsx)");
+      }
+    } catch (error) {
+      console.error("Gagal mengekspor Excel PPDB:", error);
+      toast.error("Gagal mengekspor file Excel. Silakan coba lagi.");
+    } finally {
+      setIsExportingExcel(false);
+    }
   };
 
   // Export to CSV
   const handleExportCSV = () => {
     if (filteredPendaftar.length === 0) return;
-
-    const headers = [
-      "No",
-      "ID Registrasi",
-      "NIK",
-      "Nama Siswa",
-      "Jenis Kelamin",
-      "Nama Ayah",
-      "Nama Ibu",
-      "No Telepon",
-      "Tanggal Daftar",
-      "Status",
-    ];
-    const rows = filteredPendaftar.map((item, index) => [
-      index + 1,
-      regIdMap.get(item.id) || "",
-      `"${(item.nomor_induk || "").replace(/"/g, '""')}"`,
-      `"${(item.nama_lengkap || "").replace(/"/g, '""')}"`,
-      item.jenis_kelamin === "L"
-        ? "Laki-laki"
-        : item.jenis_kelamin === "P"
-        ? "Perempuan"
-        : item.jenis_kelamin || "",
-      `"${(item.nama_ayah_kandung || "").replace(/"/g, '""')}"`,
-      `"${(item.nama_ibu_kandung || "").replace(/"/g, '""')}"`,
-      `"${item.nomor_telepon || ""}"`,
-      new Date(item.created_at).toLocaleDateString("id-ID"),
-      item.status_pendaftaran || "Menunggu Persetujuan",
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `pendaftar_mim_pk_dimoro_${new Date().toISOString().split("T")[0]}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const ok = exportToCsvPendaftar(filteredPendaftar, regIdMap);
+    if (ok) {
+      toast.success("Data PPDB berhasil diunduh (.csv)");
+    }
   };
 
   // Open WhatsApp Modal for single contact
@@ -302,6 +284,7 @@ export default function PendaftarTable({
         nama_ayah_kandung: item.nama_ayah_kandung,
         nomor_telepon: item.nomor_telepon,
         status_pendaftaran: item.status_pendaftaran,
+        jenis_kelamin: item.jenis_kelamin,
         regId: regIdMap.get(item.id),
       },
     ]);
@@ -317,6 +300,7 @@ export default function PendaftarTable({
       nama_ayah_kandung: p.nama_ayah_kandung,
       nomor_telepon: p.nomor_telepon,
       status_pendaftaran: p.status_pendaftaran,
+      jenis_kelamin: p.jenis_kelamin,
       regId: regIdMap.get(p.id),
     }));
     setWhatsAppRecipients(recipients);
@@ -501,7 +485,7 @@ export default function PendaftarTable({
                   variant="outline"
                   size="sm"
                   onClick={handleExportExcel}
-                  disabled={filteredPendaftar.length === 0}
+                  disabled={filteredPendaftar.length === 0 || isExportingExcel}
                   className="h-8 sm:h-9 gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
@@ -1029,6 +1013,8 @@ export default function PendaftarTable({
         open={isWhatsAppModalOpen}
         onOpenChange={setIsWhatsAppModalOpen}
         recipients={whatsAppRecipients}
+        rekeningPpdb={rekeningPpdb}
+        biayaSummary={biayaSummary}
       />
     </div>
   );

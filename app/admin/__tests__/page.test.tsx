@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AdminDashboard from '../page';
 
@@ -49,6 +49,9 @@ describe('AdminDashboard Page Server Component', () => {
       },
     });
 
+    const rombelEqMock = vi.fn();
+    const rombelOrderMock = vi.fn();
+
     // Mock each Supabase table query
     mockFrom.mockImplementation((tableName: string) => {
       if (tableName === 'profiles') {
@@ -72,6 +75,12 @@ describe('AdminDashboard Page Server Component', () => {
                 judul: 'Prestasi Juara 1 Tahfidz',
                 status: 'terbit',
                 created_at: '2026-08-25T10:00:00Z',
+              },
+              {
+                id: 'b-2',
+                judul: 'Dokumentasi Wisuda 2025',
+                status: 'arsip',
+                created_at: '2025-06-20T10:00:00Z',
               },
             ],
           }),
@@ -102,15 +111,41 @@ describe('AdminDashboard Page Server Component', () => {
       }
 
       if (tableName === 'rombel') {
-        return {
+        const chain = {
           select: vi.fn().mockReturnThis(),
-          order: vi.fn().mockReturnThis(),
-          mockResolvedValue: {
-            data: [
-              { id: 'r-1', nama: 'Kelas 1A', tingkat: 1, kapasitas: 28, wali_kelas_nama: 'Ustz. Siti' },
-            ],
-          },
+          eq: rombelEqMock.mockReturnThis(),
+          order: rombelOrderMock,
         };
+
+        rombelOrderMock
+          .mockReturnValueOnce(chain)
+          .mockReturnValueOnce(chain)
+          .mockResolvedValueOnce({
+            data: [
+              {
+                id: 'r-2',
+                nama: 'Kelas 2A',
+                tingkat: 2,
+                tahun_ajaran: '2026/2027',
+                kapasitas: 28,
+                wali_kelas_nama: 'Ust. Budi',
+                is_active: true,
+                urutan: 1,
+              },
+              {
+                id: 'r-1',
+                nama: 'Kelas 1A',
+                tingkat: 1,
+                tahun_ajaran: '2026/2027',
+                kapasitas: 28,
+                wali_kelas_nama: 'Ustz. Siti',
+                is_active: true,
+                urutan: 1,
+              },
+            ],
+          });
+
+        return chain;
       }
 
       if (tableName === 'siswa') {
@@ -118,6 +153,8 @@ describe('AdminDashboard Page Server Component', () => {
           select: vi.fn().mockResolvedValue({
             data: [
               { id: 's-1', nama_lengkap: 'Ahmad Faiz', rombel_id: 'r-1', kelompok: 'Kelas 1A' },
+              { id: 's-2', nama_lengkap: 'Budi Legacy', rombel_id: null, kelompok: 'Kelas 1A' },
+              { id: 's-3', nama_lengkap: 'Siswa Arsip', rombel_id: 'r-archived', kelompok: 'Kelas 1A' },
             ],
           }),
         };
@@ -185,7 +222,19 @@ describe('AdminDashboard Page Server Component', () => {
     // Verify News and Quick Access
     expect(screen.getByText('Pembaruan Berita Terkini')).toBeInTheDocument();
     expect(screen.getByText('Prestasi Juara 1 Tahfidz')).toBeInTheDocument();
+    expect(screen.getByText('Dokumentasi Wisuda 2025')).toBeInTheDocument();
+    expect(screen.getByText('Diarsipkan')).toBeInTheDocument();
     expect(screen.getByText('Akses Cepat')).toBeInTheDocument();
+
+    // Verify Active Rombel Query & Count
+    expect(rombelEqMock).toHaveBeenCalledWith('is_active', true);
+    expect(rombelOrderMock).toHaveBeenNthCalledWith(1, 'tingkat', { ascending: true });
+    expect(rombelOrderMock).toHaveBeenNthCalledWith(2, 'urutan', { ascending: true });
+    expect(rombelOrderMock).toHaveBeenNthCalledWith(3, 'nama', { ascending: true });
+    expect(screen.getByText('2 Rombel Aktif')).toBeInTheDocument();
+    const rombelCard = screen.getByText('2 Rombel Aktif').closest('div.group');
+    expect(rombelCard).not.toBeNull();
+    expect(within(rombelCard as HTMLElement).getByText('2')).toBeInTheDocument();
 
     // Verify Audit Trail Feed
     expect(screen.getByText('Aktivitas Terbaru Sistem')).toBeInTheDocument();

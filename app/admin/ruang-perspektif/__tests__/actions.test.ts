@@ -6,6 +6,9 @@ import {
   deleteOpiniAction,
 } from "../actions";
 import { revalidatePath } from "next/cache";
+import { requireAdminSession } from "@/lib/auth/guard";
+import { KATEGORI_ALLOWED_ROLES } from "@/lib/constants/kategori";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -15,12 +18,51 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
+vi.mock("@/lib/auth/guard", () => ({
+  requireAdminSession: vi.fn(),
+}));
+
 describe("Admin Ruang Perspektif Actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(requireAdminSession).mockResolvedValue({
+      user: { id: "admin-1", email: "admin@mimdimoro.sch.id" },
+      role: "admin",
+      profile: { id: "admin-1", role: "admin", nama_lengkap: "Admin Redaksi" },
+    });
   });
 
   describe("updateOpiniStatusAction", () => {
+    it.each(["guru_mapel", "wali_kelas", "bendahara", "kepala_madrasah", "orang_tua"])(
+      "should reject non-manager role %s via requireAdminSession",
+      async (role) => {
+        vi.mocked(requireAdminSession).mockRejectedValueOnce(
+          new Error(`FORBIDDEN: Role '${role}' does not possess required administrative privileges`),
+        );
+
+        const result = await updateOpiniStatusAction("some-uuid", "terbit");
+
+        expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("FORBIDDEN");
+        expect(createAdminClient).not.toHaveBeenCalled();
+        expect(revalidatePath).not.toHaveBeenCalled();
+      },
+    );
+
+    it("should reject unauthenticated caller via requireAdminSession", async () => {
+      vi.mocked(requireAdminSession).mockRejectedValueOnce(
+        new Error("UNAUTHORIZED: Session invalid or expired"),
+      );
+
+      const result = await updateOpiniStatusAction("some-uuid", "terbit");
+
+      expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("UNAUTHORIZED");
+      expect(createAdminClient).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
     it("should fail if id is missing when updating status", async () => {
       const result = await updateOpiniStatusAction("", "terbit");
       expect(result.success).toBe(false);
@@ -81,6 +123,74 @@ describe("Admin Ruang Perspektif Actions", () => {
   });
 
   describe("updateOpiniContentAction", () => {
+    it.each(["guru_mapel", "wali_kelas", "bendahara", "kepala_madrasah", "orang_tua"])(
+      "should reject non-manager role %s via requireAdminSession",
+      async (role) => {
+        vi.mocked(requireAdminSession).mockRejectedValueOnce(
+          new Error(`FORBIDDEN: Role '${role}' does not possess required administrative privileges`),
+        );
+
+        const result = await updateOpiniContentAction("some-uuid", {
+          judul: "Judul Baru",
+          kategori: "Pendidikan & Karakter",
+          ringkasan: "Ringkasan baru",
+          isi_lengkap: "Isi lengkap baru",
+        });
+
+        expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("FORBIDDEN");
+        expect(createAdminClient).not.toHaveBeenCalled();
+        expect(revalidatePath).not.toHaveBeenCalled();
+      },
+    );
+
+    it("should reject blank or whitespace-only kategori", async () => {
+      const result = await updateOpiniContentAction("some-uuid", {
+        judul: "Judul Baru",
+        kategori: "   ",
+        ringkasan: "Ringkasan baru",
+        isi_lengkap: "Isi lengkap baru",
+      });
+
+      expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+      expect(result.success).toBe(false);
+      expect(result.error).toBe("Kategori opini wajib dipilih");
+      expect(createAdminClient).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("should accept dynamic category and trim whitespace before saving", async () => {
+      const singleMock = vi.fn().mockResolvedValue({
+        data: { slug: "opini-dinamis" },
+        error: null,
+      });
+      const selectMock = vi.fn().mockReturnValue({ single: singleMock });
+      const eqMock = vi.fn().mockReturnValue({ select: selectMock });
+      const updateMock = vi.fn().mockReturnValue({ eq: eqMock });
+
+      vi.mocked(createAdminClient).mockResolvedValue({
+        from: () => ({
+          update: updateMock,
+        }),
+      } as unknown as Awaited<ReturnType<typeof createAdminClient>>);
+
+      const result = await updateOpiniContentAction("some-uuid", {
+        judul: "Judul Opini Dinamis",
+        kategori: "  Teknologi Pendidikan  ",
+        ringkasan: "Ringkasan dinamis",
+        isi_lengkap: "Isi lengkap dinamis",
+      });
+
+      expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+      expect(result.success).toBe(true);
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kategori: "Teknologi Pendidikan",
+        }),
+      );
+    });
+
     it("should fail if id is missing", async () => {
       const result = await updateOpiniContentAction("", {
         judul: "Judul",
@@ -158,6 +268,23 @@ describe("Admin Ruang Perspektif Actions", () => {
   });
 
   describe("toggleFeaturedOpiniAction", () => {
+    it.each(["guru_mapel", "wali_kelas", "bendahara", "kepala_madrasah", "orang_tua"])(
+      "should reject non-manager role %s via requireAdminSession",
+      async (role) => {
+        vi.mocked(requireAdminSession).mockRejectedValueOnce(
+          new Error(`FORBIDDEN: Role '${role}' does not possess required administrative privileges`),
+        );
+
+        const result = await toggleFeaturedOpiniAction("some-uuid", true);
+
+        expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("FORBIDDEN");
+        expect(createAdminClient).not.toHaveBeenCalled();
+        expect(revalidatePath).not.toHaveBeenCalled();
+      },
+    );
+
     it("should fail if id is missing", async () => {
       const result = await toggleFeaturedOpiniAction("", true);
       expect(result.success).toBe(false);
@@ -215,6 +342,23 @@ describe("Admin Ruang Perspektif Actions", () => {
   });
 
   describe("deleteOpiniAction", () => {
+    it.each(["guru_mapel", "wali_kelas", "bendahara", "kepala_madrasah", "orang_tua"])(
+      "should reject non-manager role %s via requireAdminSession",
+      async (role) => {
+        vi.mocked(requireAdminSession).mockRejectedValueOnce(
+          new Error(`FORBIDDEN: Role '${role}' does not possess required administrative privileges`),
+        );
+
+        const result = await deleteOpiniAction("some-uuid");
+
+        expect(requireAdminSession).toHaveBeenCalledWith(KATEGORI_ALLOWED_ROLES);
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("FORBIDDEN");
+        expect(createAdminClient).not.toHaveBeenCalled();
+        expect(revalidatePath).not.toHaveBeenCalled();
+      },
+    );
+
     it("should fail if id is missing", async () => {
       const result = await deleteOpiniAction("");
       expect(result.success).toBe(false);

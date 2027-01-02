@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronRight, Home, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import TambahPrestasiForm from "./TambahPrestasiForm";
 import { SCHOOL_NAME } from "@/lib/school-config";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default async function TambahPrestasiPage() {
     if (!user) return redirect("/auth/login");
 
     const currentYear = new Date().getFullYear();
+    const categories = await getCategoriesByModul("prestasi", { includeInactive: true });
 
     return (
         <div className="container max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -87,7 +89,7 @@ export default async function TambahPrestasiPage() {
             </div>
 
             {/* Form Component with 2-Column Live Preview */}
-            <TambahPrestasiForm defaultYear={currentYear} />
+            <TambahPrestasiForm defaultYear={currentYear} categories={categories} />
         </div>
     );
 }

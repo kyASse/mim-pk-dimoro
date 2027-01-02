@@ -1,16 +1,25 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import { 
-    CalendarIcon, 
-    UserIcon, 
-    ArrowLeft
+import {
+    CalendarIcon,
+    UserIcon,
+    ArrowLeft,
+    Archive,
 } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "@/components/shared/PageHeader";
 import ShareSection from "@/components/berita/ShareSection";
+import { Badge } from "@/components/ui/badge";
 import { SCHOOL_NAME } from "@/lib/school-config";
 import { sanitizeHtml } from "@/lib/utils/sanitize-html";
+import {
+    buildBeritaUrl,
+    normalizeBeritaStatus,
+} from "@/lib/utils/berita-archive";
+import { getCategoriesByModul } from "@/lib/services/kategori";
+import { getKategoriBadgeClasses } from "@/lib/utils/kategori";
+import { cn } from "@/lib/utils";
 
 interface PageProps {
     params: Promise<{ id: string }>;
@@ -20,18 +29,27 @@ export default async function BeritaDetailPage({ params }: PageProps) {
     const { id } = await params;
     const supabase = await createClient();
 
-    // Ambil data berita berdasarkan ID
-    const { data: berita, error } = await supabase
-        .from('berita')
-        .select('*')
-        .eq('id', id)
-        .eq('status', 'terbit')
-        .single();
+    // Ambil data berita terbit/arsip dan master kategori secara paralel
+    const [beritaResult, categories] = await Promise.all([
+        supabase
+            .from('berita')
+            .select('*')
+            .eq('id', id)
+            .in('status', ['terbit', 'arsip'])
+            .single(),
+        getCategoriesByModul('berita', { includeInactive: true }),
+    ]);
+
+    const { data: berita, error } = beritaResult;
 
     // Jika berita tidak ditemukan atau error
     if (error || !berita) {
         notFound();
     }
+
+    const isArchived = normalizeBeritaStatus(berita.status) === 'arsip';
+    const trimmedKategori =
+        typeof berita.kategori === 'string' ? berita.kategori.trim() : '';
 
     const { data: penulis } = await supabase
         .from('profiles')
@@ -54,19 +72,19 @@ export default async function BeritaDetailPage({ params }: PageProps) {
         <div className="min-h-screen bg-background text-foreground">
             {/* Page Header */}
             <PageHeader
-                title="Detail Berita"
-                description={`Informasi terkini dari ${SCHOOL_NAME}`}
+                title={isArchived ? "Arsip Berita" : "Detail Berita"}
+                description={`Informasi ${isArchived ? 'dokumentasi kegiatan' : 'terkini'} dari ${SCHOOL_NAME}`}
                 background="bg-primary/10"
             />
 
             {/* Back Button */}
             <div className="container mx-auto px-4 py-6">
                 <Link 
-                    href="/berita" 
+                    href={isArchived ? "/berita?tab=arsip" : "/berita"} 
                     className="inline-flex items-center text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
                 >
                     <ArrowLeft className="mr-2 h-4 w-4" />
-                    Kembali ke Berita
+                    {isArchived ? "Kembali ke Arsip Berita" : "Kembali ke Berita"}
                 </Link>
             </div>
 
@@ -87,6 +105,44 @@ export default async function BeritaDetailPage({ params }: PageProps) {
 
                     {/* Content Wrapper */}
                     <div className="bg-card text-card-foreground rounded-xl sm:rounded-2xl shadow-xs border border-border/60 p-5 sm:p-8 md:p-12">
+                        {isArchived && (
+                            <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                                <Badge
+                                    variant="secondary"
+                                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-semibold text-foreground"
+                                >
+                                    <Archive className="w-3 h-3" />
+                                    <span>Arsip Berita</span>
+                                </Badge>
+                                <span>
+                                    Artikel ini berada di arsip berita madrasah sebagai dokumentasi kegiatan terdahulu.
+                                </span>
+                            </div>
+                        )}
+
+                        {/* Category Badge */}
+                        {trimmedKategori && (
+                            <div className="mb-3 sm:mb-4">
+                                <Link
+                                    href={buildBeritaUrl({
+                                        tab: isArchived ? 'arsip' : 'terbaru',
+                                        kategori: trimmedKategori,
+                                    })}
+                                    className="inline-flex rounded-full hover:opacity-85 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                >
+                                    <Badge
+                                        variant="outline"
+                                        className={cn(
+                                            "text-xs font-semibold px-3 py-1 rounded-full border",
+                                            getKategoriBadgeClasses(trimmedKategori, categories)
+                                        )}
+                                    >
+                                        {trimmedKategori}
+                                    </Badge>
+                                </Link>
+                            </div>
+                        )}
+
                         {/* Article Title */}
                         <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-foreground tracking-tight leading-tight mb-4 sm:mb-6">
                             {berita.judul}
@@ -156,7 +212,7 @@ export async function generateMetadata({ params }: PageProps) {
         .from('berita')
         .select('judul, ringkasan, image_url')
         .eq('id', id)
-        .eq('status', 'terbit')
+        .in('status', ['terbit', 'arsip'])
         .single();
 
     if (!berita) {

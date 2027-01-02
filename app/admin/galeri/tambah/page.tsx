@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { getCategoriesByModul } from '@/lib/services/kategori';
 import { Button } from '@/components/ui/button';
 import GaleriUploadForm from '@/components/admin/galeri/GaleriUploadForm';
 
@@ -8,7 +9,13 @@ export const metadata = {
   description: 'Studio unggah dokumentasi visual galeri MIM PK Dimoro',
 };
 
-export default function TambahGaleriPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function TambahGaleriPage() {
+  const categories = await getCategoriesByModul('galeri', {
+    includeInactive: true,
+  });
+
   return (
     <div className="space-y-6 pb-20 lg:pb-6">
       {/* Header with Breadcrumb Navigation */}
@@ -56,7 +63,7 @@ export default function TambahGaleriPage() {
       </div>
 
       {/* Main Upload Form Studio */}
-      <GaleriUploadForm />
+      <GaleriUploadForm initialCategories={categories} />
     </div>
   );
 }

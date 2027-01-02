@@ -3,6 +3,7 @@ import {
   getVisionMissionContent,
   getSchoolIdentityContent,
 } from "@/lib/services/public-content";
+import { getCategoriesByModul } from "@/lib/services/kategori";
 import TentangKamiContent from "@/components/tentang-kami/TentangKamiContent";
 import { SCHOOL_NAME } from "@/lib/school-config";
 
@@ -12,10 +13,11 @@ export const metadata = {
 };
 
 export default async function AboutUsPage() {
-  const [headmaster, visionMission, identity] = await Promise.all([
+  const [headmaster, visionMission, identity, prestasiCategories] = await Promise.all([
     getHeadmasterContent(),
     getVisionMissionContent(),
     getSchoolIdentityContent(),
+    getCategoriesByModul("prestasi"),
   ]);
 
   return (
@@ -23,6 +25,7 @@ export default async function AboutUsPage() {
       headmaster={headmaster}
       visionMission={visionMission}
       identity={identity}
+      prestasiCategories={prestasiCategories}
     />
   );
 }

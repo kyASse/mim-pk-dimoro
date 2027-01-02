@@ -3,9 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = 'force-dynamic';
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PendaftarTable from "@/components/admin/PendaftarTable";
+import { parseRekeningPpdb } from "@/lib/utils/rekening-ppdb";
+import { calculateTotals } from "@/app/admin/akademik/edit-biaya/utils";
 
 export default async function KelolaPendaftarPage() {
     const supabase = await createClient();
@@ -13,10 +15,33 @@ export default async function KelolaPendaftarPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return redirect('/auth/login');
 
-    const { data: pendaftar, error } = await supabase
+    const pendaftarPromise = supabase
         .from('pendaftar')
         .select('*')
         .order('created_at', { ascending: false });
+
+    const rekeningPromise = supabase
+        .from('konten_halaman')
+        .select('isi')
+        .eq('slug', 'rekening-ppdb')
+        .maybeSingle();
+
+    const biayaPromise = supabase
+        .from('biaya_pendaftaran')
+        .select('id, komponen_biaya, biaya_putra, biaya_putri');
+
+    const [
+        { data: pendaftar, error },
+        { data: rekeningRow },
+        { data: biayaRows },
+    ] = await Promise.all([pendaftarPromise, rekeningPromise, biayaPromise]);
+
+    const rekeningPpdb = parseRekeningPpdb(rekeningRow?.isi);
+    const totals = calculateTotals(biayaRows || []);
+    const biayaSummary = {
+        totalPutra: totals.totalPutra,
+        totalPutri: totals.totalPutri,
+    };
 
     if (error) {
         console.error('Error fetching pendaftar:', error);
@@ -50,8 +75,14 @@ export default async function KelolaPendaftarPage() {
                         Pusat komando verifikasi, administrasi, dan pemantauan calon siswa baru MIM PK Dimoro
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" asChild className="gap-1.5 shadow-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" asChild className="h-10 gap-1.5 shadow-sm sm:h-9">
+                        <Link href="/admin/pendaftar/import">
+                            <FileSpreadsheet className="h-4 w-4" />
+                            Import Offline
+                        </Link>
+                    </Button>
+                    <Button variant="outline" size="sm" asChild className="h-10 gap-1.5 shadow-sm sm:h-9">
                         <Link href="/admin">
                             <ArrowLeft className="h-4 w-4" />
                             Kembali ke Dasbor
@@ -61,7 +92,11 @@ export default async function KelolaPendaftarPage() {
             </div>
 
             {/* Interactive Table & Command Center */}
-            <PendaftarTable pendaftar={pendaftar || []} />
+            <PendaftarTable
+                pendaftar={pendaftar || []}
+                rekeningPpdb={rekeningPpdb}
+                biayaSummary={biayaSummary}
+            />
         </div>
     );
 }

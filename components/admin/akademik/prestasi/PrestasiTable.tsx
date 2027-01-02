@@ -5,7 +5,19 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Trophy, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { getTingkatBadgeClasses } from '@/lib/constants/prestasi';
+import {
+    DEFAULT_KATEGORI_BY_MODUL,
+    KATEGORI_COLOR_TOKENS,
+} from '@/lib/constants/kategori';
+import {
+    getKategoriBadgeClasses,
+    slugifyKategori,
+    sortKategoriItems,
+    type MasterKategoriRecord,
+} from '@/lib/utils/kategori';
+import { cn } from '@/lib/utils';
 import DeletePrestasiDialog from './DeletePrestasiDialog';
 
 export interface PrestasiTableItem {
@@ -13,6 +25,7 @@ export interface PrestasiTableItem {
     tahun: number | null;
     nama_prestasi: string | null;
     tingkat: string | null;
+    kategori?: string | null;
     nama_siswa: string | null;
     deskripsi?: string | null;
     dokumentasi_url?: string | null;
@@ -21,8 +34,29 @@ export interface PrestasiTableItem {
 
 interface PrestasiTableProps {
     items: PrestasiTableItem[];
+    categories?: MasterKategoriRecord[];
     onDeleteSuccess?: (id: number) => void;
 }
+
+export function buildDefaultPrestasiCategories(): MasterKategoriRecord[] {
+    return sortKategoriItems(
+        DEFAULT_KATEGORI_BY_MODUL.prestasi.map((item) => {
+            const slug = slugifyKategori(item.nama);
+            return {
+                id: `default-prestasi-${slug}`,
+                modul: 'prestasi' as const,
+                nama: item.nama,
+                slug,
+                warna: KATEGORI_COLOR_TOKENS[item.color_token].dotColor,
+                color_token: item.color_token,
+                urutan: item.urutan,
+                is_active: true,
+            };
+        }),
+    );
+}
+
+export const DEFAULT_PRESTASI_CATEGORIES = buildDefaultPrestasiCategories();
 
 export function getPrestasiImageUrl(path?: string | null): string | null {
     if (!path) return null;
@@ -32,7 +66,12 @@ export function getPrestasiImageUrl(path?: string | null): string | null {
     return `${supabaseUrl}/storage/v1/object/public/dokumentasi-prestasi/${path}`;
 }
 
-export default function PrestasiTable({ items, onDeleteSuccess }: PrestasiTableProps) {
+export default function PrestasiTable({
+    items,
+    categories,
+    onDeleteSuccess,
+}: PrestasiTableProps) {
+    const resolvedCategories = categories ?? DEFAULT_PRESTASI_CATEGORIES;
     return (
         <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-card shadow-sm">
             <div className="overflow-x-auto">
@@ -107,6 +146,22 @@ export default function PrestasiTable({ items, onDeleteSuccess }: PrestasiTableP
                                             <p className="font-medium text-foreground text-sm line-clamp-1 group-hover:text-primary transition-colors">
                                                 {item.nama_prestasi || 'Tanpa Judul'}
                                             </p>
+                                            {item.kategori?.trim() && (
+                                                <div>
+                                                    <Badge
+                                                        variant="outline"
+                                                        className={cn(
+                                                            'text-[11px] font-medium px-2 py-0.5',
+                                                            getKategoriBadgeClasses(
+                                                                item.kategori,
+                                                                resolvedCategories,
+                                                            ),
+                                                        )}
+                                                    >
+                                                        {item.kategori.trim()}
+                                                    </Badge>
+                                                </div>
+                                            )}
                                             {item.deskripsi && (
                                                 <p className="text-xs text-muted-foreground line-clamp-1 max-w-[320px]">
                                                     {item.deskripsi}
